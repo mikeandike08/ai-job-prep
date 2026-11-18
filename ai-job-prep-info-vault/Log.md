@@ -4,6 +4,13 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (landing page)
+- Home is now a landing page ordered by what you do next:
+  - a hero with one primary action that adapts (get set up / start / resume an in-progress interview);
+  - three numbered steps with done/to-do states (connect AI → resume → start);
+  - tabs for the less essential parts (your interviews, what you can practice, how it works).
+- The top bar gains a "Start interview" button. The practice cards deep-link to New interview with the type preselected.
+
 ## 2026-11-18 (accounts and hosting research)
 - Compared three shapes: local plus sync, hosted BYOK, and hosted with billing. Recommended hosted BYOK first, with voice moved into the browser (kokoro-js, browser Whisper) so the server stays cheap. Six questions sent to the owner. See [[Accounts and Hosting]].
 
