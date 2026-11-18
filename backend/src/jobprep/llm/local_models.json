@@ -1,0 +1,33 @@
+{
+  "_comment": "Suggested Ollama models by machine memory. Tags change often; verify on ollama.com/library when updating. Memory figures are rough Q4 sizes. See vault: Systems/Free Mode.md.",
+  "tiers": [
+    {
+      "min_ram_gb": 0,
+      "label": "Under 16 GB",
+      "note": "Local models will be slow and weak here. Hybrid (local interviewer, Claude for research and grading) or Best is recommended.",
+      "models": [
+        { "tag": "qwen3:4b", "size_gb": 2.6, "label": "Qwen3 4B (small, fast)" }
+      ]
+    },
+    {
+      "min_ram_gb": 16,
+      "label": "16 GB",
+      "note": "Usable. Follow-up questions will be noticeably weaker than Claude.",
+      "models": [
+        { "tag": "qwen3:8b", "size_gb": 5.2, "label": "Qwen3 8B (recommended, leaves room for voice)" },
+        { "tag": "qwen3:14b", "size_gb": 9.3, "label": "Qwen3 14B (better, slower)" },
+        { "tag": "llama3.1:8b", "size_gb": 4.9, "label": "Llama 3.1 8B" }
+      ]
+    },
+    {
+      "min_ram_gb": 32,
+      "label": "32 GB or more",
+      "note": "Good. The closest a local model gets to Claude for conversation.",
+      "models": [
+        { "tag": "qwen3:30b", "size_gb": 19, "label": "Qwen3 30B (recommended)" },
+        { "tag": "gemma3:27b", "size_gb": 17, "label": "Gemma 3 27B" },
+        { "tag": "qwen3:14b", "size_gb": 9.3, "label": "Qwen3 14B (lighter)" }
+      ]
+    }
+  ]
+}

@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from jobprep import __version__
-from jobprep.api import health, interviews, jobs, resumes
+from jobprep.api import health, interviews, jobs, local_models, resumes
 from jobprep.api import settings as settings_api
 from jobprep.config import Settings, get_settings
 from jobprep.db.base import Database
@@ -54,7 +54,7 @@ def create_app(
     app = FastAPI(title="AI Job Prep", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.secrets = secrets
-    app.state.providers = ProviderFactory(secrets)
+    app.state.providers = ProviderFactory(secrets, ollama_url=settings.ollama_url)
     if settings.demo_llm:
         from jobprep.llm.demo_provider import DemoProvider
 
@@ -79,6 +79,7 @@ def create_app(
     app.include_router(resumes.router)
     app.include_router(jobs.router)
     app.include_router(interviews.router)
+    app.include_router(local_models.router)
     return app
 
 
