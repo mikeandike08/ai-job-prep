@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { type DimensionResult, type Interview, type Report, type Turn, api } from '../api/client'
 
 const GROUP_LABELS: Record<DimensionResult['group'], string> = {
@@ -28,6 +28,18 @@ export function ReportPage() {
   const [error, setError] = useState<string | null>(null)
   const [showTranscript, setShowTranscript] = useState(false)
   const requested = useRef(false)
+  const navigate = useNavigate()
+
+  async function remove() {
+    if (!window.confirm('Delete this interview, its report and any recordings? This can’t be undone.'))
+      return
+    try {
+      await api.deleteInterview(id)
+      navigate('/')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
 
   const generate = useCallback(
     async (regenerate = false) => {
@@ -195,6 +207,9 @@ export function ReportPage() {
               {busy ? 'Regenerating…' : 'Regenerate report'}
             </button>
             <Link to="/progress">See your progress</Link>
+            <button type="button" className="link danger-text small" onClick={() => void remove()}>
+              Delete interview
+            </button>
           </div>
           <p className="muted small">
             Graded by {report.model} · rubric {report.rubric_version}

@@ -200,6 +200,18 @@ export interface VoiceOption {
   grade: string | null
 }
 
+export interface UsageSummary {
+  this_month_usd: number
+  all_time_usd: number
+  budget_usd: number | null
+  budget_state: 'none' | 'ok' | 'near' | 'over'
+  months: { month: string; cost_usd: number; calls: number }[]
+  tasks: { task: string; cost_usd: number; calls: number }[]
+  interviews: { interview_id: string; label: string; date: string; cost_usd: number }[]
+  avg_per_interview_usd: number | null
+  local_calls: number
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -280,6 +292,15 @@ export const api = {
       { method: 'POST', body },
     )
   },
+  usage: () => request<UsageSummary>('/api/usage/summary'),
+  setBudget: (usd: number | null) =>
+    request<{ monthly_budget_usd: number | null }>('/api/usage/budget', {
+      method: 'PUT',
+      body: JSON.stringify({ monthly_budget_usd: usd }),
+    }),
+  deleteInterview: (id: string) => request<void>(`/api/interviews/${id}`, { method: 'DELETE' }),
+  deleteAllData: () =>
+    request<void>('/api/data', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) }),
   localStatus: () => request<LocalStatus>('/api/local/status'),
   setPreset: (preset: Preset, localModel?: string) =>
     request<TaskModels>('/api/local/preset', {

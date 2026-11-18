@@ -11,7 +11,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from jobprep import __version__
-from jobprep.api import health, interviews, jobs, local_models, reports, resumes, voice
+from jobprep.api import (
+    data,
+    health,
+    interviews,
+    jobs,
+    local_models,
+    reports,
+    resumes,
+    usage,
+    voice,
+)
 from jobprep.api import settings as settings_api
 from jobprep.config import Settings, get_settings
 from jobprep.db.base import Database
@@ -87,6 +97,8 @@ def create_app(
     app.include_router(local_models.router)
     app.include_router(reports.router)
     app.include_router(voice.router)
+    app.include_router(data.router)
+    app.include_router(usage.router)
     return app
 
 

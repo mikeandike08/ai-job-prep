@@ -6,6 +6,7 @@ import {
   type Interview,
   type Resume,
   type TaskModels,
+  type UsageSummary,
   api,
 } from '../api/client'
 
@@ -20,6 +21,7 @@ export function Home() {
   const [resume, setResume] = useState<Resume | null | undefined>(undefined)
   const [interviews, setInterviews] = useState<Interview[]>([])
   const [models, setModels] = useState<TaskModels | null>(null)
+  const [usage, setUsage] = useState<UsageSummary | null>(null)
 
   useEffect(() => {
     api.health().then(setHealth, () => setBackendDown(true))
@@ -27,6 +29,7 @@ export function Home() {
     api.activeResume().then(setResume, () => {})
     api.interviews().then(setInterviews, () => {})
     api.taskModels().then(setModels, () => {})
+    api.usage().then(setUsage, () => {})
   }, [])
 
   const usesClaude = models ? Object.values(models).some((m) => m.provider === 'anthropic') : true
@@ -45,6 +48,14 @@ export function Home() {
         <p role="alert" className="card error-text">
           Can't reach the backend. Start it with <code>uv run jobprep</code> in{' '}
           <code>backend/</code>.
+        </p>
+      )}
+
+      {usage && (usage.budget_state === 'near' || usage.budget_state === 'over') && (
+        <p role="status" className="card warn-text">
+          You’ve spent ${usage.this_month_usd.toFixed(2)} of your ${usage.budget_usd?.toFixed(2)}{' '}
+          monthly budget. <Link to="/costs">See costs</Link> or switch to Hybrid or Free in{' '}
+          <Link to="/settings">Settings</Link>.
         </p>
       )}
 
