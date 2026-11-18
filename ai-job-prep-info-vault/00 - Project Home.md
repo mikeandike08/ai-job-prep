@@ -41,6 +41,7 @@ Full detail: [[Requirements]]
 - [[ADR-006 LLM Provider Layer]] — provider interface; Claude now, local Ollama "free mode" later
 - [[ADR-007 Local Voice Services]] — how Kokoro and Whisper are installed and run (native, pinned, localhost)
 - [[ADR-009 Local Security]] — DNS-rebinding/cross-site protections, CSP
+- [[ADR-010 Auto-updates]] — signed Tauri updates, ask-then-restart, parent watchdog
 - [[ADR-008 Desktop Packaging]] — Tauri launcher + bundled uv, Docker, release pipeline
 
 ### Research

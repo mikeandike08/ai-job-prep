@@ -274,3 +274,24 @@ def test_shutdown_hook_requires_token(tmp_path, secrets):
     plain = create_app(Settings(data_dir=tmp_path / "e"), secrets=secrets)
     with TestClient(plain, base_url="http://localhost") as c:
         assert c.post("/api/system/shutdown").status_code in (404, 405)
+
+
+async def test_parent_watchdog(monkeypatch):
+    import subprocess
+    import sys
+
+    from jobprep import lifecycle
+
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])  # noqa: ASYNC220
+    assert lifecycle.process_alive(proc.pid)
+    monkeypatch.setattr(lifecycle, "POLL_SECONDS", 0.05)
+    fired = []
+    import asyncio
+
+    task = asyncio.create_task(lifecycle.watch_parent(proc.pid, lambda: fired.append(True)))
+    await asyncio.sleep(0.2)
+    assert not fired
+    proc.kill()
+    proc.wait()
+    await asyncio.wait_for(task, 2)
+    assert fired and not lifecycle.process_alive(proc.pid)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -29,6 +30,7 @@ from jobprep.config import Settings, get_settings
 from jobprep.db.base import Database
 from jobprep.db.migrate import upgrade_to_head
 from jobprep.deps import KeyValidator, ensure_default_user
+from jobprep.lifecycle import watch_parent
 from jobprep.llm.base import LLMError
 from jobprep.llm.routing import ProviderFactory
 from jobprep.llm.types import HealthStatus
@@ -68,7 +70,18 @@ def create_app(
         ensure_default_user(db)
         app.state.db = db
         log.info("data dir: %s", settings.data_dir)
+        watcher = None
+        if settings.parent_pid:
+
+            def _exit() -> None:
+                server = getattr(app.state, "server", None)
+                if server is not None:
+                    server.should_exit = True  # graceful: this lifespan then stops Kokoro
+
+            watcher = asyncio.create_task(watch_parent(settings.parent_pid, _exit))
         yield
+        if watcher:
+            watcher.cancel()
         await app.state.kokoro.stop()
         db.dispose()
 
