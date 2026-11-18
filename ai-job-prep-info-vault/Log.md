@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (accounts and hosting research)
+- Compared three shapes: local plus sync, hosted BYOK, and hosted with billing. Recommended hosted BYOK first, with voice moved into the browser (kokoro-js, browser Whisper) so the server stays cheap. Six questions sent to the owner. See [[Accounts and Hosting]].
+
 ## 2026-11-18 (system design)
 - New interview type: System design with an Excalidraw whiteboard (fonts self-hosted under the CSP), a 15-prompt classic bank plus tailored prompts, the board described to the model as boxes and connections, and rubric v3 (design group). Also fixed: reports never showed the coding score group. See [[System Design]].
 

@@ -48,6 +48,7 @@ Full detail: [[Requirements]]
 ### Research
 - [[TTS Repo Evaluation]] — VoiceMode vs Kokoro-FastAPI vs AgentVibes
 - [[Cost and Free Model Options]] — what API use costs per plan; free and local alternatives
+- [[Accounts and Hosting]] — local sync vs hosted (BYOK) vs hosted with billing; recommendation and open questions
 
 ## Conventions for this vault
 - One note per system / decision. Link liberally with `[[wikilinks]]`.
