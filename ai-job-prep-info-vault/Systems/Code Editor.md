@@ -1,4 +1,4 @@
-# In-app Code Editor (design, decided)
+# In-app Code Editor (built: PRs #44, #45, #46)
 
 Back to [[00 - Project Home]] · Issue #32 · Related: [[Interview Flow]], [[Scoring and Reports]], [[Voice Pipeline]]
 
@@ -67,6 +67,16 @@ Roughly 3 PRs. Nothing needs new installs on the dev machine; Pyodide downloads 
 - **Privacy split:** the candidate gets `public_view` (statement, visible examples, signature, starters, source). The interviewer's plan gets that plus hints, expected approach and the reference solution. The **hidden tests live under `plan.problem_private` and never reach any model** (they're for PR 3's runner).
 - **Not yet:** running the reference solution of a *generated* problem against its tests, which is PR 3 (the sandbox). Until then, generated problems are structurally valid but their expected outputs are unverified.
 - Demo mode now deliberately returns no generated problem, so it exercises the bank fallback.
+
+## As built: PR 3 (sandboxed runs, 2026-11-18)
+- **Python:** Pyodide **314.0.7** in a module worker (`frontend/src/runner/pythonWorker.ts`). The backend downloads the core files once from jsDelivr (an allow-list: `pyodide.mjs`, `pyodide.asm.mjs/js/wasm`, `python_stdlib.zip`, `pyodide-lock.json`) into `<data>/runtime/pyodide/314.0.7/` (**13 MB**) and serves them, so it's offline after the first use.
+- **JS/TS:** a worker (`jsWorker.ts`). TypeScript is stripped with **sucrase 3.35.1** (no type checking, like most pads). Solutions get a fake `console` whose output is captured.
+- **Lockdown:** after the runtime loads, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `Worker`, `indexedDB`, `caches` and friends are replaced with `undefined` (non-writable) on the worker and its prototypes. In Python, `js`/`pyodide.ffi`/`pyodide.http` are blocked in `sys.modules` as a first layer. **Tested in the browser:** `import js`, `run_js`, popping the `sys.modules` block and re-importing `js`, `js.eval("fetch(...)")`, and JS `fetch(...)` all failed, and **zero requests reached the backend**. Remaining gap: dynamic `import()` can still issue a GET, but code in the worker has no access to user data (only the problem's tests), so there's nothing to leak.
+- **Timeouts:** 5 s per run (after the runtime loads; 180 s allowed for the first Python download). On timeout the worker is killed and recreated. An infinite loop showed "Timed out" after ~7 s.
+- **Run tests UI:** a summary (`4/6 passed · examples · hidden`), every visible example plus the **first failing hidden test** (input, expected, got, or the error with its line number), and captured stdout. Java/C++/Go show a note that they're reviewed rather than run.
+- **To the interviewer and grader:** the latest run is attached to the next answer **only if it ran exactly the code being sent**, as `[Test run (python): 4/6 tests passed. Failing input …: expected …, got …]` (stored as `interview_turns.run_result`, validated server-side). The grader weighs the latest run heavily for correctness.
+- **Verifying generated problems:** on `start`, a client that can run code (`can_verify`) receives `verify` with the reference solution and tests. It runs them in the Python sandbox and replies `verify_result`. Any failure, timeout or sandbox error switches to a bank problem (the reason is recorded). Verified problems are marked `verified: true`. **Trade-off:** the reference solution passes through the candidate's browser (not displayed). Acceptable for a single-user practice tool; revisit if the app is ever hosted.
+- **Bug caught in the browser:** Pyodide 314 loads `pyodide.asm.mjs`, which wasn't in the allow-list. Verification failed safely and fell back to the bank until it was added.
 
 ## Decisions (owner, 2026-11-18)
 - **Execution:** run **Python + JS/TS sandboxed in the browser**. Other languages are editor-only, and the interviewer reviews them.

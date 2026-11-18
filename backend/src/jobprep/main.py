@@ -20,6 +20,7 @@ from jobprep.api import (
     local_models,
     reports,
     resumes,
+    runtime,
     usage,
     voice,
 )
@@ -107,6 +108,7 @@ def create_app(
     app.include_router(voice.router)
     app.include_router(data.router)
     app.include_router(usage.router)
+    app.include_router(runtime.router)
 
     if settings.shutdown_token:
         import secrets as _secrets

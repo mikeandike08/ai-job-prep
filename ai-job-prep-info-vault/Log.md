@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (code editor PR 3: done)
+- Sandboxed runs for Python (Pyodide 314.0.7, served and cached by the backend) and JS/TS (worker + sucrase), Run tests UI, run results to the interviewer and grader, and in-browser verification of generated problems with bank fallback. Browser-verified: wrong solution 3/6 with real errors and stdout; correct Python/JS/TS 6/6; infinite loop timed out; five sandbox-escape attempts all failed with zero requests reaching the backend. See [[Code Editor]] § PR 3.
+
 ## 2026-11-18 (code editor PR 2)
 - Problems: language-neutral spec, starters for 6 languages generated from it, validated generated problems with bank fallback, and a 24-problem curated bank with every reference verified in CI. See [[Code Editor]] § PR 2. Browser check: a hard bank problem (edit distance) loaded with a Python stub; switching to Java swapped in the correct `editDistance(String a, String b)` stub.
 

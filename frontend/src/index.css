@@ -802,3 +802,27 @@ main:has(.room-split) {
   border-radius: 4px;
   background: var(--bg);
 }
+
+/* ---- test runs ---- */
+.run-results {
+  padding: 12px 14px;
+}
+
+.test-row {
+  border-left: 3px solid var(--border);
+  padding: 2px 0 2px 8px;
+  overflow-wrap: anywhere;
+}
+
+.test-row.pass {
+  border-left-color: var(--ok);
+}
+
+.test-row.fail {
+  border-left-color: var(--error);
+}
+
+.run-results code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.85em;
+}

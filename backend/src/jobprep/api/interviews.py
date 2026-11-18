@@ -19,6 +19,7 @@ server -> client
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
@@ -55,6 +56,8 @@ from jobprep.services.usage import record_usage
 router = APIRouter(prefix="/api/interviews", tags=["interviews"])
 
 MAX_ANSWER_CHARS = 8000
+# First run downloads ~12 MB of Python runtime, so allow time.
+VERIFY_TIMEOUT_S = 150
 
 
 class InterviewIn(BaseModel):
@@ -235,7 +238,7 @@ class _Session:
         c = clock_for(self.iv)
         return {"used_min": c.used_min, "planned_min": c.planned_min, "phase": c.phase}
 
-    async def start(self) -> None:
+    async def start(self, can_verify: bool = False) -> None:
         if self.iv.status != "setup":
             return
         persona_md, resume = self._context()
@@ -246,6 +249,8 @@ class _Session:
             self.iv.plan = plan.value.model_dump()
             if has_coding(self.iv):
                 self._set_problem(plan.value.coding_problem)
+                if can_verify and self.iv.problem and self.iv.problem["source"] == "generated":
+                    await self._verify_generated()
             record_usage(
                 self.db,
                 task="interview_plan",
@@ -262,11 +267,14 @@ class _Session:
             await self.send("problem", problem=self.iv.problem)
         await self.interviewer_turn()
 
-    async def answer(self, text: str, audio_ref: str | None = None, code: object = None) -> None:
+    async def answer(
+        self, text: str, audio_ref: str | None = None, code: object = None, run: object = None
+    ) -> None:
         text = text.strip()[:MAX_ANSWER_CHARS]
         turns = _turns(self.db, self.iv.id)
         language, snapshot = self._code_update(code, turns)
-        if self.iv.status != "live" or not (text or snapshot is not None):
+        run_result = self._run_result(run)
+        if self.iv.status != "live" or not (text or snapshot is not None or run_result):
             return
         if turns and turns[-1].speaker == "candidate":
             await self.send("error", message="The interviewer is still responding.")
@@ -282,6 +290,7 @@ class _Session:
                 audio_path=self._audio_path(audio_ref),
                 code_snapshot=snapshot,
                 code_language=language if snapshot is not None else None,
+                run_result=run_result,
             )
         )
         self.db.commit()
@@ -289,7 +298,41 @@ class _Session:
         if clock.phase == "time_up":
             await self.end("time")
 
-    def _set_problem(self, generated) -> None:
+    async def _verify_generated(self) -> None:
+        """Ask the browser sandbox to run the reference solution against every test.
+        Swap to a bank problem if it fails, times out, or the sandbox can't run."""
+        private = (self.iv.plan or {})[PRIVATE_PROBLEM_KEY]
+        await self.send("status", message="Checking the coding problem…")
+        await self.send(
+            "verify",
+            language="python",
+            code=private["reference_solution_python"],
+            function=private["signature"]["name"],
+            compare=private["compare"],
+            tests=[{"args": t["args"], "expected": t["expected"]} for t in private["tests"]],
+        )
+        result: dict[str, Any] | None = None
+        try:
+            async with asyncio.timeout(VERIFY_TIMEOUT_S):
+                while result is None:
+                    msg = await self.ws.receive_json()
+                    if isinstance(msg, dict) and msg.get("type") == "verify_result":
+                        result = msg
+        except TimeoutError:
+            result = {"passed": 0, "total": len(private["tests"]), "error": "timed out"}
+        passed, total = result.get("passed"), result.get("total")
+        if isinstance(passed, int) and passed == total == len(private["tests"]):
+            plan = dict(self.iv.plan or {})
+            plan[PRIVATE_PROBLEM_KEY] = {**private, "verified": True}
+            self.iv.plan = plan
+            self.iv.problem = {**(self.iv.problem or {}), "verified": True}
+            return
+        reason = f"reference solution failed verification ({passed}/{total})"
+        if result.get("error"):
+            reason += f": {str(result['error'])[:200]}"
+        self._set_problem(None, reason=reason)
+
+    def _set_problem(self, generated, reason: str | None = None) -> None:
         """Validated generated problem, or a curated one; split into public/private views."""
         used = {
             (p or {}).get("id")
@@ -308,10 +351,27 @@ class _Session:
         plan = dict(self.iv.plan or {})
         plan["coding_problem"] = interviewer_view(problem)
         plan[PRIVATE_PROBLEM_KEY] = problem.model_dump()
-        if fallback_reason:
-            plan["coding_problem_fallback"] = fallback_reason
+        if reason or fallback_reason:
+            plan["coding_problem_fallback"] = reason or fallback_reason
         self.iv.plan = plan
         self.iv.problem = public_view(problem)
+
+    def _run_result(self, run: object) -> dict[str, Any] | None:
+        """Validate a test-run summary from the browser sandbox."""
+        if not has_coding(self.iv) or not isinstance(run, dict):
+            return None
+        passed, total, language = run.get("passed"), run.get("total"), run.get("language")
+        if not (isinstance(passed, int) and isinstance(total, int) and 0 <= passed <= total <= 200):
+            return None
+        if language not in ("python", "javascript", "typescript"):
+            return None
+        failures = []
+        for f in (run.get("failures") or [])[:3]:
+            if isinstance(f, dict):
+                failures.append(
+                    {k: str(f.get(k, ""))[:300] for k in ("input", "expected", "got", "error")}
+                )
+        return {"language": language, "passed": passed, "total": total, "failures": failures}
 
     def _code_update(
         self, code: object, turns: list[InterviewTurn]
@@ -390,6 +450,31 @@ class _Session:
         await self.send("ended", reason=reason)
 
 
+class TestsOut(BaseModel):
+    function: str
+    compare: str
+    params: list[str]
+    tests: list[dict[str, Any]]
+
+
+@router.get("/{iv_id}/tests")
+def get_tests(iv_id: str, db: DbSession, user: CurrentUser) -> TestsOut:
+    """All tests (incl. hidden) for the in-browser runner. Only once the interview has begun."""
+    iv = _owned(db, user, iv_id)
+    private = (iv.plan or {}).get(PRIVATE_PROBLEM_KEY)
+    if not private or iv.status == "setup":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No tests for this interview.")
+    return TestsOut(
+        function=private["signature"]["name"],
+        compare=private["compare"],
+        params=[p["name"] for p in private["signature"]["params"]],
+        tests=[
+            {"args": t["args"], "expected": t["expected"], "visible": t["visible"]}
+            for t in private["tests"]
+        ],
+    )
+
+
 @router.websocket("/{iv_id}/ws")
 async def interview_ws(ws: WebSocket, iv_id: str) -> None:
     await ws.accept()
@@ -414,13 +499,14 @@ async def interview_ws(ws: WebSocket, iv_id: str) -> None:
                 try:
                     db.refresh(iv)  # pick up changes made elsewhere (e.g. another tab)
                     if kind == "start":
-                        await session.start()
+                        await session.start(can_verify=bool(msg.get("can_verify")))
                     elif kind == "answer":
                         ref = msg.get("audio_ref")
                         await session.answer(
                             str(msg.get("text", "")),
                             ref if isinstance(ref, str) else None,
                             msg.get("code"),
+                            msg.get("run"),
                         )
                     elif kind == "end":
                         await session.end("user")

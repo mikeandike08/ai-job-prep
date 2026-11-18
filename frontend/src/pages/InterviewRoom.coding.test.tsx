@@ -94,6 +94,7 @@ describe('InterviewRoom (coding)', () => {
       text: '',
       audio_ref: null,
       code: { language: 'go', content: 'func merge() {}' },
+      run: null,
     })
     expect(screen.getByText('Shared code (1 lines, go)')).toBeInTheDocument()
 
@@ -102,6 +103,12 @@ describe('InterviewRoom (coding)', () => {
               clock: { used_min: 5, planned_min: 45, phase: 'normal' } })  // prettier-ignore
     expect(screen.getByText('Interviewer is up to date')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Your answer'), 'O(n log n){Enter}')
-    expect(ws.sent.at(-1)).toEqual({ type: 'answer', text: 'O(n log n)', audio_ref: null, code: null })
+    expect(ws.sent.at(-1)).toEqual({
+      type: 'answer',
+      text: 'O(n log n)',
+      audio_ref: null,
+      code: null,
+      run: null,
+    })
   })
 })
