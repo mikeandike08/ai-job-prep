@@ -5,3 +5,18 @@ ai-job-prep-info-vault/.trash/
 # OS
 .DS_Store
 Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.env
+
+# Node
+node_modules/
+dist/
+
+# Local app data when JOBPREP_DATA_DIR points inside the repo
+.data/
