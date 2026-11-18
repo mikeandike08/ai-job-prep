@@ -73,7 +73,7 @@ Rubric dimensions (use these exact ids):
 
 def transcript_text(turns: list[InterviewTurn]) -> str:
     """Speaker-labelled transcript with editor snapshots. App clock notes are not included."""
-    from jobprep.services.interviews import code_block
+    from jobprep.services.interviews import code_block, run_line
 
     who = {"interviewer": "Interviewer", "candidate": "Candidate"}
     lines = []
@@ -81,6 +81,8 @@ def transcript_text(turns: list[InterviewTurn]) -> str:
         text = f"{who[t.speaker]}: {t.text or '(shared a code update)'}"
         if t.code_snapshot is not None:
             text += "\n" + code_block(t.code_language, t.code_snapshot)
+        if t.run_result:
+            text += "\n" + run_line(t.run_result)
         lines.append(text)
     return "\n\n".join(lines)
 
@@ -111,9 +113,11 @@ async def grade(
     if coding:
         extra = (
             "\n\nThis interview included coding. Grade the coding dimensions from the editor "
-            "snapshots (the last one is their final code) and the discussion. Judge whether the "
-            "final code is correct by reasoning through the problem and examples; no tests were "
-            "run. Don't penalise trivial syntax slips that an interviewer would ignore."
+            "snapshots (the last one is their final code) and the discussion. `[Test run ...]` "
+            "lines are real results from running their Python/JS code against the hidden tests; "
+            "weigh the latest run heavily for correctness. Where no tests were run (other "
+            "languages), judge correctness by reasoning through the problem and examples. Don't "
+            "penalise trivial syntax slips that an interviewer would ignore."
         )
         if iv.problem:
             user = "<problem>\n" + json.dumps(iv.problem, indent=1) + "\n</problem>\n\n" + user

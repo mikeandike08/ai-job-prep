@@ -12,6 +12,9 @@ import {
 } from '../api/client'
 import { starterCode } from '../components/codeLanguages'
 import { ProblemPanel } from '../components/ProblemPanel'
+import type { CompareMode } from '../runner/compare'
+import { RUNNABLE, type RunLanguage } from '../runner/protocol'
+import { type RunOutcome, type RunSummary, SandboxRunner, summarize } from '../runner/runner'
 import { useRecorder } from '../voice/useRecorder'
 import { useSpeechQueue } from '../voice/useSpeechQueue'
 
@@ -19,6 +22,14 @@ type ServerMsg =
   | { type: 'history'; interview: Interview; turns: Turn[]; clock: Clock | null }
   | { type: 'status'; message: string }
   | { type: 'problem'; problem: CodingProblem }
+  | {
+      type: 'verify'
+      language: 'python'
+      code: string
+      function: string
+      compare: CompareMode
+      tests: { args: unknown[]; expected: unknown }[]
+    }
   | { type: 'delta'; text: string }
   | { type: 'sentence'; text: string }
   | { type: 'turn'; turn: Turn; clock: Clock }
@@ -45,6 +56,23 @@ export function InterviewRoom() {
   const [codeLang, setCodeLang] = useState<CodeLanguage>('python')
   const [code, setCode] = useState('')
   const [lastSent, setLastSent] = useState<{ lang: CodeLanguage; code: string } | null>(null)
+  // Sandbox runs (Python via Pyodide, JS/TS in a worker)
+  const runner = useRef<SandboxRunner | null>(null)
+  const getRunner = () => (runner.current ??= new SandboxRunner())
+  useEffect(() => () => runner.current?.dispose(), [])
+  const [tests, setTests] = useState<{
+    function: string
+    compare: CompareMode
+    params: string[]
+    tests: { args: unknown[]; expected: unknown; visible: boolean }[]
+  } | null>(null)
+  const [running, setRunning] = useState(false)
+  const [runStatus, setRunStatus] = useState<string | null>(null)
+  const [run, setRun] = useState<RunOutcome | null>(null)
+  const [runUnsent, setRunUnsent] = useState(false)
+  // The latest run's summary, and the code it ran, until it's sent with an answer.
+  const pendingRun = useRef<{ summary: RunSummary; lang: CodeLanguage; code: string } | null>(null)
+
   const codeLangRef = useRef<CodeLanguage>('python')
   useEffect(() => {
     codeLangRef.current = codeLang
@@ -106,7 +134,12 @@ export function InterviewRoom() {
     (text: string, audioRef: string | null = null) => {
       setError(null)
       const withCode = codeDirty ? { language: codeLang, content: code } : null
-      if (!text && !withCode) return
+      // Attach the latest test run if it ran exactly the code being discussed.
+      const p = pendingRun.current
+      const runToSend = p && p.lang === codeLang && p.code === code ? p.summary : null
+      if (!text && !withCode && !runToSend) return
+      pendingRun.current = null
+      setRunUnsent(false)
       setTurns((t) => [
         ...t,
         {
@@ -120,7 +153,7 @@ export function InterviewRoom() {
       ])
       if (withCode) setLastSent({ lang: codeLang, code })
       setPhase('interviewer')
-      send({ type: 'answer', text, audio_ref: audioRef, code: withCode })
+      send({ type: 'answer', text, audio_ref: audioRef, code: withCode, run: runToSend })
     },
     [send, codeDirty, codeLang, code],
   )
@@ -192,6 +225,34 @@ export function InterviewRoom() {
           setStatus(msg.message)
           setPhase('interviewer')
           break
+        case 'verify': {
+          // Check a generated problem: run its reference solution against its own tests.
+          const verify = msg
+          void getRunner()
+            .run(
+              {
+                language: 'python',
+                code: verify.code,
+                fn: verify.function,
+                params: [],
+                tests: verify.tests,
+                compare: verify.compare,
+                timeoutMs: 10_000,
+              },
+              (m) => setStatus(m),
+            )
+            .then((r) =>
+              ws.current?.send(
+                JSON.stringify({
+                  type: 'verify_result',
+                  passed: r.passed,
+                  total: r.total,
+                  error: r.fatal ?? summarize(r).failures[0]?.error ?? '',
+                }),
+              ),
+            )
+          break
+        }
         case 'problem':
           setProblem(msg.problem)
           // Replace the placeholder comment with the problem's function stub.
@@ -259,7 +320,7 @@ export function InterviewRoom() {
   function start() {
     setError(null)
     setPhase('interviewer')
-    send({ type: 'start' })
+    send({ type: 'start', can_verify: typeof Worker !== 'undefined' })
   }
 
   function changeLanguage(lang: CodeLanguage) {
@@ -268,8 +329,45 @@ export function InterviewRoom() {
     setCodeLang(lang)
   }
 
+  // Load the tests once the problem is known and the interview has begun.
+  useEffect(() => {
+    if (!problem || phase === 'ready' || phase === 'connecting' || tests) return
+    fetch(`/api/interviews/${id}/tests`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setTests, () => {})
+  }, [problem, phase, tests, id])
+
+  const canRun = !!tests && RUNNABLE.includes(codeLang)
+
+  async function runTests() {
+    if (!tests || !canRun) return
+    setRunning(true)
+    setRunStatus('Starting…')
+    const ranCode = code
+    const ranLang = codeLang
+    try {
+      const outcome = await getRunner().run(
+        {
+          language: ranLang as RunLanguage,
+          code: ranCode,
+          fn: tests.function,
+          params: tests.params,
+          tests: tests.tests,
+          compare: tests.compare,
+        },
+        setRunStatus,
+      )
+      setRun(outcome)
+      pendingRun.current = { summary: summarize(outcome), lang: ranLang, code: ranCode }
+      setRunUnsent(true)
+    } finally {
+      setRunning(false)
+      setRunStatus(null)
+    }
+  }
+
   function sendCodeUpdate() {
-    if (phase !== 'candidate' || !codeDirty) return
+    if (phase !== 'candidate' || !(codeDirty || pendingRun.current)) return
     mic.cancel()
     sendAnswer('')
   }
@@ -512,8 +610,13 @@ export function InterviewRoom() {
         onCode={setCode}
         onSendUpdate={sendCodeUpdate}
         canSend={phase === 'candidate'}
-        dirty={codeDirty}
+        dirty={codeDirty || runUnsent}
         disabled={phase === 'ended' || phase === 'closed'}
+        canRun={canRun}
+        running={running}
+        runStatus={runStatus}
+        run={run}
+        onRun={() => void runTests()}
       />
     )}
     </div>

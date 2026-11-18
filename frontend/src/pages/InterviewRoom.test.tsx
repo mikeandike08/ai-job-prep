@@ -55,7 +55,7 @@ describe('InterviewRoom', () => {
     expect(screen.getByRole('heading', { name: 'Backend Engineer at Acme' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Start interview' }))
-    expect(ws.sent).toEqual([{ type: 'start' }])
+    expect(ws.sent).toEqual([{ type: 'start', can_verify: false }])
 
     ws.emit({ type: 'status', message: 'Planning your interview…' })
     expect(screen.getByText('Planning your interview…')).toBeInTheDocument()
@@ -76,6 +76,7 @@ describe('InterviewRoom', () => {
       text: 'I build data pipelines.',
       audio_ref: null,
       code: null,
+      run: null,
     })
     expect(screen.getByText('I build data pipelines.')).toBeInTheDocument()
     expect(box).toBeDisabled()

@@ -140,7 +140,7 @@ def test_rubric_v2_and_report_with_code(app, client, fake):
     grader = fake.requests[-1]
     assert "<problem>" in grader.messages[0].content
     assert "func f() int { return 0 }" in grader.messages[0].content
-    assert "`correctness`" in grader.system[0].text and "no tests were run" in grader.system[0].text
+    assert "`correctness`" in grader.system[0].text and "[Test run" in grader.system[0].text
 
 
 def test_interview_falls_back_to_bank_without_repeats(app, client, fake):

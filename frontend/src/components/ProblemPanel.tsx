@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react'
 import type { CodeLanguage, CodingProblem } from '../api/client'
+import type { RunOutcome } from '../runner/runner'
 import { LANGUAGES } from './codeLanguages'
 
 const CodeEditor = lazy(() => import('./CodeEditor'))
@@ -26,6 +27,11 @@ export function ProblemPanel({
   canSend,
   dirty,
   disabled,
+  canRun,
+  running,
+  runStatus,
+  run,
+  onRun,
 }: {
   problem: CodingProblem | null
   language: CodeLanguage
@@ -36,6 +42,11 @@ export function ProblemPanel({
   canSend: boolean
   dirty: boolean
   disabled: boolean
+  canRun: boolean
+  running: boolean
+  runStatus: string | null
+  run: RunOutcome | null
+  onRun: () => void
 }) {
   return (
     <aside className="problem-panel" aria-label="Coding problem">
@@ -93,6 +104,11 @@ export function ProblemPanel({
           ))}
         </select>
         <span className="muted small">{dirty ? 'Unsent changes' : 'Interviewer is up to date'}</span>
+        {canRun && (
+          <button type="button" className="secondary" onClick={onRun} disabled={running}>
+            {running ? 'Running…' : 'Run tests'}
+          </button>
+        )}
         <button
           type="button"
           className="secondary"
@@ -107,6 +123,70 @@ export function ProblemPanel({
           <CodeEditor value={code} language={language} onChange={onCode} readOnly={disabled} />
         </Suspense>
       </div>
+      {!canRun && problem && (
+        <p className="muted small">
+          Running tests works for Python, JavaScript and TypeScript. For {language}, the
+          interviewer reviews your code instead.
+        </p>
+      )}
+      {(running || run) && <RunResults run={run} running={running} status={runStatus} />}
     </aside>
+  )
+}
+
+function RunResults({
+  run,
+  running,
+  status,
+}: {
+  run: RunOutcome | null
+  running: boolean
+  status: string | null
+}) {
+  if (running || !run) return <p className="muted small" role="status">{status ?? 'Running…'}</p>
+  if (run.fatal)
+    return (
+      <div className="card run-results" role="status">
+        <p className="error-text">
+          <strong>{run.timedOut ? 'Timed out' : "Couldn't run"}</strong>
+        </p>
+        <pre className="code-view">{run.fatal}</pre>
+      </div>
+    )
+  const visible = run.tests.filter((t) => t.visible)
+  const hidden = run.tests.filter((t) => !t.visible)
+  const firstHiddenFail = hidden.find((t) => !t.passed)
+  const ok = run.passed === run.total
+  return (
+    <div className="card run-results stack-sm" role="status">
+      <p>
+        <span className={`pill ${ok ? 'ok' : 'warn'}`}>
+          {run.passed}/{run.total} passed
+        </span>{' '}
+        <span className="muted small">
+          {visible.filter((t) => t.passed).length}/{visible.length} examples ·{' '}
+          {hidden.filter((t) => t.passed).length}/{hidden.length} hidden
+        </span>
+      </p>
+      {[...visible, ...(firstHiddenFail ? [firstHiddenFail] : [])].map((t, i) => (
+        <div key={i} className={`test-row ${t.passed ? 'pass' : 'fail'}`}>
+          <div className="small">
+            {t.passed ? '✓' : '✗'} {t.visible ? 'Example' : 'Hidden test'} · <code>{t.input}</code>
+          </div>
+          {!t.passed && (
+            <div className="small">
+              {t.error ? (
+                <span className="error-text">{t.error}</span>
+              ) : (
+                <>
+                  expected <code>{t.expected}</code>, got <code>{t.gotText}</code>
+                </>
+              )}
+            </div>
+          )}
+          {t.stdout && <pre className="code-view small">{t.stdout}</pre>}
+        </div>
+      ))}
+    </div>
   )
 }

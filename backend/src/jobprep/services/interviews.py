@@ -191,6 +191,17 @@ def code_block(language: str | None, code: str) -> str:
     return f"[Editor ({lang}), with line numbers]\n```{lang}\n{numbered}\n```"
 
 
+def run_line(run: dict) -> str:
+    """'[Test run (python): 4/6 passed. Failing: ...]' for the interviewer and grader."""
+    line = f"[Test run ({run['language']}): {run['passed']}/{run['total']} tests passed."
+    for f in run.get("failures", [])[:2]:
+        if f.get("error"):
+            line += f" Failing input {f['input']}: error {f['error']}."
+        else:
+            line += f" Failing input {f['input']}: expected {f['expected']}, got {f['got']}."
+    return line + "]"
+
+
 def candidate_content(t: InterviewTurn) -> str:
     parts = []
     if t.app_note:
@@ -199,6 +210,8 @@ def candidate_content(t: InterviewTurn) -> str:
         parts.append(t.text)
     if t.code_snapshot is not None:
         parts.append(code_block(t.code_language, t.code_snapshot))
+    if t.run_result:
+        parts.append(run_line(t.run_result))
     return "\n".join(parts)
 
 

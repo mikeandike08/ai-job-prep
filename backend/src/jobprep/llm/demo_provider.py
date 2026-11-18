@@ -114,8 +114,60 @@ JSON: dict[str, dict[str, Any]] = {
         "education": [],
     },
     "InterviewPlan": {
-        # Deliberately invalid (no tests), so demo mode exercises the bank fallback.
-        "coding_problem": None,
+        # A valid generated problem, so demo mode exercises in-browser verification.
+        "coding_problem": {
+            "title": "Busiest minute",
+            "statement": "Given request timestamps in seconds (unsorted), return the start of "
+            "the 60-second window `[t, t + 60)` containing the most requests, choosing the "
+            "smallest `t` that is itself a timestamp. Return -1 for no requests.",
+            "constraints": ["0 <= len(timestamps) <= 10^5"],
+            "tags": ["sorting", "sliding window"],
+            "function_name": "busiest_minute",
+            "params": [{"name": "timestamps", "type": "int[]"}],
+            "returns": "int",
+            "compare": "exact",
+            "tests": [
+                {
+                    "args_json": "[[0, 10, 20, 100]]",
+                    "expected_json": "0",
+                    "visible": True,
+                    "explanation": "[0, 60) holds three requests.",
+                },
+                {
+                    "args_json": "[[5, 70, 71, 72]]",
+                    "expected_json": "70",
+                    "visible": True,
+                    "explanation": "",
+                },
+                {"args_json": "[[]]", "expected_json": "-1", "visible": False, "explanation": ""},
+                {"args_json": "[[7]]", "expected_json": "7", "visible": False, "explanation": ""},
+                {
+                    "args_json": "[[60, 0, 59]]",
+                    "expected_json": "0",
+                    "visible": False,
+                    "explanation": "",
+                },
+                {
+                    "args_json": "[[0, 60, 61, 119]]",
+                    "expected_json": "60",
+                    "visible": False,
+                    "explanation": "",
+                },
+            ],
+            "reference_solution_python": (
+                "def busiest_minute(timestamps):\n"
+                "    ts = sorted(timestamps)\n"
+                "    best, best_t, j = 0, -1, 0\n"
+                "    for i, t in enumerate(ts):\n"
+                "        while j < len(ts) and ts[j] < t + 60:\n"
+                "            j += 1\n"
+                "        if j - i > best:\n"
+                "            best, best_t = j - i, t\n"
+                "    return best_t\n"
+            ),
+            "hints": ["Sort first.", "Two pointers over the sorted list."],
+            "expected_approach": "Sort, then sliding window: O(n log n).",
+        },  # fmt: skip
         "interviewer_first_name": "Sam",
         "focus_competencies": ["ownership", "technical depth"],
         "sections": [
