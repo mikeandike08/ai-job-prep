@@ -14,6 +14,15 @@ from jobprep.secrets import MemoryStore
 GOOD_KEY = "sk-ant-test-good-key-123456"
 
 
+class LocalTestClient(TestClient):
+    """TestClient whose WebSocket handshakes say Host: localhost like a real browser would
+    (Starlette's client always sends 'testserver', which the DNS-rebinding guard rejects)."""
+
+    def websocket_connect(self, url, subprotocols=None, **kwargs):
+        headers = {"host": "localhost", **(kwargs.pop("headers", None) or {})}
+        return super().websocket_connect(url, subprotocols, headers=headers, **kwargs)
+
+
 async def fake_validator(key: str) -> HealthStatus:
     if key == GOOD_KEY:
         return HealthStatus(True, "API key is valid.")
@@ -37,7 +46,7 @@ def app(settings, secrets):
 
 @pytest.fixture
 def client(app) -> Iterator[TestClient]:
-    with TestClient(app) as c:
+    with LocalTestClient(app, base_url="http://localhost") as c:
         yield c
 
 

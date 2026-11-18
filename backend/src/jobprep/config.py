@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     port: int = 8000
     # Frontend dev server origin(s) allowed by CORS.
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Extra host names to accept besides localhost/127.0.0.1/::1 (DNS-rebinding protection).
+    # Only add names you control, e.g. when deliberately exposing the app on your LAN.
+    allowed_hosts: list[str] = []
     # Keychain service name; tests override it so they never touch the real key.
     keyring_service: str = "ai-job-prep"
     # Dev only: answer every LLM task with canned output (no key, no model). See demo_provider.

@@ -33,6 +33,7 @@ from jobprep.llm.base import LLMError
 from jobprep.llm.routing import ProviderFactory
 from jobprep.llm.types import HealthStatus
 from jobprep.secrets import FileStore, KeyringStore, SecretStore
+from jobprep.security import LocalOnlyMiddleware
 from jobprep.voice.kokoro import KokoroService
 from jobprep.voice.stt import WhisperTranscriber
 
@@ -91,6 +92,12 @@ def create_app(
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+    )
+    # Added last so it runs first: reject foreign Host/Origin before anything else.
+    app.add_middleware(
+        LocalOnlyMiddleware,
+        extra_hosts=settings.allowed_hosts,
+        extra_origins=settings.cors_origins,
     )
 
     @app.exception_handler(LLMError)
