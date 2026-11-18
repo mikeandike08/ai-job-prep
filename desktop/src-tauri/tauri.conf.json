@@ -24,7 +24,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg", "app", "nsis", "msi"],
+    "targets": [
+      "dmg",
+      "app",
+      "nsis",
+      "msi"
+    ],
     "category": "Education",
     "shortDescription": "AI mock interviews for software engineers",
     "icon": [
@@ -34,7 +39,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/uv"],
+    "externalBin": [
+      "binaries/uv"
+    ],
     "resources": {
       "../../backend/pyproject.toml": "backend/pyproject.toml",
       "../../backend/uv.lock": "backend/uv.lock",
@@ -44,6 +51,18 @@
     },
     "macOS": {
       "minimumSystemVersion": "12.0"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkwNzYzNkY0RTUwQ0JBMTQKUldRVXVnemw5RFoya0RhTXIxaUNHSkxxRmJhSEM2eVNqNmVwSTZYaDJBTzdQaElKdHdEbExhREUK",
+      "endpoints": [
+        "https://github.com/mikeandike08/ai-job-prep/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }
