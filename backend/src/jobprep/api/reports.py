@@ -21,7 +21,7 @@ from jobprep.grading.grader import (
     overall_from,
 )
 from jobprep.grading.rubric import rubric_version
-from jobprep.services.interviews import has_coding, latest_code
+from jobprep.services.interviews import has_coding, latest_code, latest_diagram
 from jobprep.services.resumes import profile_for_prompt
 from jobprep.services.usage import record_usage
 
@@ -43,6 +43,7 @@ class ReportOut(BaseModel):
     question_notes: list[Any]
     next_focus: list[str]
     final_code: dict[str, str] | None = None
+    final_diagram: list[dict[str, Any]] | None = None
     provider: str
     model: str
     partial: bool
@@ -77,6 +78,7 @@ def _out(r: Report) -> ReportOut:
         question_notes=d.get("question_notes", []),
         next_focus=d.get("next_focus", []),
         final_code=d.get("final_code"),
+        final_diagram=d.get("final_diagram"),
         provider=r.provider,
         model=r.model,
         partial=r.partial,
@@ -166,6 +168,7 @@ async def create_report(
             "type": iv.type,
             "difficulty": iv.difficulty,
             "final_code": _final_code(turns),
+            "final_diagram": latest_diagram(turns),
         },
         provider=provider.name,
         model=result.model,

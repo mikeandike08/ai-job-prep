@@ -837,3 +837,20 @@ main:has(.room-split) {
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-size: 0.85em;
 }
+
+/* System design whiteboard */
+.whiteboard-box {
+  height: min(62vh, 640px);
+  min-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.whiteboard-box.report-board {
+  height: 420px;
+}
+
+.design-panel .problem p {
+  margin: 0;
+}

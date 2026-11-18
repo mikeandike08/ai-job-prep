@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { type InterviewType, type ProgressPoint, api } from '../api/client'
+import { type InterviewType, type ProgressPoint, api, typeLabel } from '../api/client'
 import { type DimensionAverage, DimensionBars } from '../components/DimensionBars'
 import { ScoreChart } from '../components/ScoreChart'
 
@@ -98,6 +98,8 @@ export function ProgressPage() {
               <option value="behavioral">Behavioral</option>
               <option value="technical">Technical</option>
               <option value="both">Both</option>
+              <option value="coding">Coding</option>
+              <option value="system_design">System design</option>
             </select>
             <label className="small row center">
               <input
@@ -143,7 +145,7 @@ export function ProgressPage() {
                           {[p.role_title, p.company].filter(Boolean).join(' at ') || 'Interview'}
                         </Link>{' '}
                         <span className="muted small">
-                          {p.type} · {p.difficulty}
+                          {typeLabel(p.type)} · {p.difficulty}
                           {p.partial && ' · partial'}
                         </span>
                       </td>

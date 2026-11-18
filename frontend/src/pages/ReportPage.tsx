@@ -1,11 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { type DimensionResult, type Interview, type Report, type Turn, api } from '../api/client'
+import {
+  type DimensionResult,
+  type Interview,
+  type Report,
+  type Turn,
+  api,
+  typeLabel,
+} from '../api/client'
+
+const Whiteboard = lazy(() => import('../whiteboard/Whiteboard'))
 
 const GROUP_LABELS: Record<DimensionResult['group'], string> = {
   behavioral: 'Behavioral',
   technical: 'Technical',
   resume: 'Your resume',
+  coding: 'Coding',
+  design: 'System design',
 }
 
 function Score({ value }: { value: number | null }) {
@@ -25,6 +36,7 @@ export function ReportPage() {
   const [interview, setInterview] = useState<(Interview & { turns: Turn[] }) | null>(null)
   const [report, setReport] = useState<Report | null>(null)
   const [busy, setBusy] = useState(false)
+  const [boardOpen, setBoardOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showTranscript, setShowTranscript] = useState(false)
   const requested = useRef(false)
@@ -71,7 +83,7 @@ export function ReportPage() {
     ? [interview.role_title, interview.company].filter(Boolean).join(' at ') || 'Mock interview'
     : 'Report'
   const groups = report
-    ? (['behavioral', 'technical', 'resume'] as const).filter((g) =>
+    ? (['design', 'coding', 'behavioral', 'technical', 'resume'] as const).filter((g) =>
         Object.values(report.scores).some((d) => d.group === g),
       )
     : []
@@ -82,7 +94,7 @@ export function ReportPage() {
         <h1>{title}</h1>
         {interview && (
           <p className="muted small">
-            {interview.type} · {interview.difficulty} · {interview.planned_minutes} min ·{' '}
+            {typeLabel(interview.type)} · {interview.difficulty} · {interview.planned_minutes} min ·{' '}
             {new Date(interview.created_at).toLocaleDateString()}
           </p>
         )}
@@ -188,6 +200,24 @@ export function ReportPage() {
                 <span className="muted small">({report.final_code.language})</span>
               </summary>
               <pre className="code-view">{report.final_code.code}</pre>
+            </details>
+          )}
+
+          {report.final_diagram && report.final_diagram.length > 0 && (
+            <details
+              className="card stack-sm"
+              onToggle={(e) => setBoardOpen((e.target as HTMLDetailsElement).open)}
+            >
+              <summary>
+                <strong>Your final whiteboard</strong>
+              </summary>
+              {boardOpen && (
+                <div className="whiteboard-box report-board">
+                  <Suspense fallback={<p className="muted small">Loading whiteboard…</p>}>
+                    <Whiteboard initial={report.final_diagram} readOnly />
+                  </Suspense>
+                </div>
+              )}
             </details>
           )}
 

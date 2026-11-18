@@ -68,7 +68,8 @@ class Interview(IdMixin, Base):
     job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     resume_id: Mapped[str | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
     persona_id: Mapped[str | None] = mapped_column(ForeignKey("personas.id", ondelete="SET NULL"))
-    type: Mapped[str] = mapped_column(String(16))  # behavioral | technical | both | coding
+    # behavioral | technical | both | coding | system_design
+    type: Mapped[str] = mapped_column(String(16))
     difficulty: Mapped[str] = mapped_column(String(16))  # easy | medium | hard
     planned_minutes: Mapped[int] = mapped_column(Integer)  # 15 | 30 | 45 | 60
     status: Mapped[str] = mapped_column(String(16), default="setup")
@@ -103,6 +104,8 @@ class InterviewTurn(IdMixin, Base):
     code_snapshot: Mapped[str | None] = mapped_column(Text)
     code_language: Mapped[str | None] = mapped_column(String(16))
     run_result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Whiteboard elements (Excalidraw) sent with a candidate turn, only when changed.
+    diagram: Mapped[list[Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = _created()
 
 

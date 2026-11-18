@@ -69,6 +69,8 @@ _DEMO_DIMS = (
     "star_structure", "specificity_impact", "role_relevance", "communication", "self_awareness",
     "technical_depth", "tradeoffs", "concept_accuracy", "design_thinking",
     "technical_explanation", "resume_depth", "resume_consistency",
+    "requirements", "estimation", "high_level_design", "data_and_apis", "scaling_reliability",
+    "design_tradeoffs", "design_communication",
 )  # fmt: skip
 
 JSON: dict[str, dict[str, Any]] = {

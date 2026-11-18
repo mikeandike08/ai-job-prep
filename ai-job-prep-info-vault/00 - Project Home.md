@@ -30,6 +30,7 @@ Full detail: [[Requirements]]
 - [[Scoring and Reports]] — rubric, report generation, progress tracking
 - [[Claude Integration]] — how the app talks to Claude
 - [[Code Editor]] — coding interviews: editor, sandboxed runs, problems, rubric v2 (built)
+- [[System Design]] — system design interviews: whiteboard, prompt bank, rubric v3 (built)
 - [[Free Mode]] — running interviews on a local model (Ollama): presets, hardware, caveats, as built
 
 ### Decisions (ADRs)
