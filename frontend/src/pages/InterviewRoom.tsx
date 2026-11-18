@@ -105,6 +105,8 @@ export function InterviewRoom() {
   const [typing, setTyping] = useState(false)
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings | null>(null)
   const [transcribing, setTranscribing] = useState(false)
+  // "Review before sending": the transcript waits in the composer, with its recording.
+  const [review, setReview] = useState<{ audioRef: string | null } | null>(null)
   const speech = useSpeechQueue(voiceOn, (m) => setError(m))
   const voiceOnRef = useRef(voiceOn)
   const enqueueRef = useRef(speech.enqueue)
@@ -163,15 +165,18 @@ export function InterviewRoom() {
       setTranscribing(true)
       try {
         const { text, audio_ref } = await api.transcribe(id, blob)
-        if (text.trim()) sendAnswer(text.trim(), audio_ref)
-        else setError("I didn't catch that. Try again, or type your answer.")
+        if (!text.trim()) setError("I didn't catch that. Try again, or type your answer.")
+        else if (voiceSettings?.review_transcript) {
+          setDraft(text.trim())
+          setReview({ audioRef: audio_ref })
+        } else sendAnswer(text.trim(), audio_ref)
       } catch (e) {
         setError((e as Error).message)
       } finally {
         setTranscribing(false)
       }
     },
-    [id, sendAnswer],
+    [id, sendAnswer, voiceSettings],
   )
 
   // While coding, hands-free listening would cut people off mid-thought: use click-to-talk.
@@ -302,13 +307,14 @@ export function InterviewRoom() {
     if (
       voiceOn &&
       !typing &&
+      !review &&
       canAnswer &&
       micMode === 'auto' &&
       mic.state === 'idle'
     ) {
       void mic.start()
     }
-  }, [voiceOn, typing, canAnswer, micMode, mic])
+  }, [voiceOn, typing, review, canAnswer, micMode, mic])
 
   useEffect(() => {
     if (phase === 'ended' || phase === 'closed') {
@@ -378,7 +384,13 @@ export function InterviewRoom() {
     if (!text || phase !== 'candidate') return
     setDraft('')
     mic.cancel()
-    sendAnswer(text)
+    sendAnswer(text, review?.audioRef ?? null)
+    setReview(null)
+  }
+
+  function recordAgain() {
+    setDraft('')
+    setReview(null)
   }
 
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -401,6 +413,7 @@ export function InterviewRoom() {
       mic.cancel()
       speech.stop()
     }
+    setReview(null)
     setVoiceOn((v) => !v)
   }
 
@@ -409,7 +422,7 @@ export function InterviewRoom() {
     : 'Mock interview'
   const live = phase === 'candidate' || phase === 'interviewer'
   const showText = !voiceOn || captions
-  const voiceAnswering = voiceOn && !typing
+  const voiceAnswering = voiceOn && !typing && !review
 
   const showPanel = coding && phase !== 'connecting' && phase !== 'ready'
 
@@ -563,6 +576,11 @@ export function InterviewRoom() {
 
       {live && !voiceAnswering && (
         <form className="composer" onSubmit={submit}>
+          {review && (
+            <p className="muted small composer-note">
+              Here’s what I heard. Fix anything that’s wrong, then send.
+            </p>
+          )}
           <label htmlFor="answer" className="visually-hidden">
             Your answer
           </label>
@@ -574,12 +592,18 @@ export function InterviewRoom() {
             onKeyDown={onKey}
             placeholder={phase === 'candidate' ? 'Type your answer… (Enter to send)' : ''}
             disabled={phase !== 'candidate'}
+            autoFocus={!!review}
           />
           <div className="stack-sm">
             <button type="submit" disabled={phase !== 'candidate' || !draft.trim()}>
               Send
             </button>
-            {voiceOn && typing && (
+            {review && (
+              <button type="button" className="link small" onClick={recordAgain}>
+                Record again
+              </button>
+            )}
+            {voiceOn && typing && !review && (
               <button type="button" className="link small" onClick={() => setTyping(false)}>
                 Use voice
               </button>

@@ -114,7 +114,7 @@ def test_status_voices_and_speak(client, kokoro, stt):
 def test_voice_settings_round_trip(client, kokoro):
     assert client.get("/api/settings/voice").json()["voice"] == "af_heart"
     new = {"voice": "bm_george", "speech_speed": 1.2, "stt_mode": "push_to_talk",
-           "record_audio_default": True}  # fmt: skip
+           "record_audio_default": True, "review_transcript": True}  # fmt: skip
     assert client.put("/api/settings/voice", json=new).json() == new
     assert client.get("/api/settings/voice").json() == new
     client.post("/api/voice/speak", json={"text": "Hi."})

@@ -21,7 +21,7 @@ Back to [[00 - Project Home]] · Part of [[Architecture Overview]]
 Interviewer replies are *spoken*, so `base_interviewer.md` must enforce: no markdown, no lists, no code blocks, short sentences, one question at a time. When code must be shown (technical), it goes to the editor panel as text, not into speech.
 
 ## User settings
-Voice choice, speaking speed, captions on/off, push-to-talk vs auto-detect, "type instead" mode.
+Voice choice, speaking speed, captions on/off, push-to-talk vs auto-detect, "type instead" mode. **Review before sending** (off by default): each spoken answer lands in the composer to fix, then "Send" (with its recording) or "Record again". Hands-free listening pauses while a transcript is under review.
 
 ## As built (M3, 2026-11-18)
 - **TTS:** the backend's `KokoroService` (`jobprep/voice/kokoro.py`) installs Kokoro-FastAPI (pinned tag), starts it on demand on `127.0.0.1:8880`, health-checks it, and stops it when the backend exits. The browser gets sentences over the interview WebSocket and calls `POST /api/voice/speak` per sentence. It **prefetches the next sentence while the current one plays**, so there are no gaps.
@@ -32,7 +32,7 @@ Voice choice, speaking speed, captions on/off, push-to-talk vs auto-detect, "typ
 - **Captions:** can be turned off, so you only hear the interviewer, which is closer to a real call.
 
 ### Known gaps / to check
-- **Not tested with a real human voice.** This pane has no microphone access. Transcription was tested with Kokoro-generated speech: "p95 latency by 40%" came back perfect, but **"Redis" spoken by Kokoro came back as "Riddies"** whatever the hint, so judge real voices before tuning further. Options if it's a problem: let the user review the transcript before sending, fuzzy-correct against the term list, or use the `medium.en` model.
+- **Not tested with a real human voice.** This pane has no microphone access. Transcription was tested with Kokoro-generated speech: "p95 latency by 40%" came back perfect, but **"Redis" spoken by Kokoro came back as "Riddies"** whatever the hint, so judge real voices before tuning further. Options if it's a problem: review-before-sending (now built, opt-in in Settings → Voice), fuzzy-correct against the term list, or use the `medium.en` model.
 - No barge-in yet (talking over the interviewer). That's in M4.
 - Windows is untested for voice. Kokoro there runs on CPU unless we add CUDA detection.
 

@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (review transcript)
+- New voice setting "Let me review and edit each spoken answer before it's sent" (migration 0007). The transcript waits in the composer; Send keeps the recording, Record again discards it. See [[Voice Pipeline]].
+
 ## 2026-11-18 (auto-updates)
 - Desktop app checks a signed `latest.json` feed on launch and offers "Update and restart". Tested locally: 0.2.0 updated itself to 0.2.1. Also fixed backends left running when the app is force-killed (parent-PID watchdog). **Blocker:** the repo is private, so the GitHub feed isn't reachable yet. See [[ADR-010 Auto-updates]].
 

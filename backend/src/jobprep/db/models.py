@@ -151,6 +151,8 @@ class UserSettings(Base):
     speech_speed: Mapped[float] = mapped_column(Float, default=1.0)
     stt_mode: Mapped[str] = mapped_column(String(16), default="auto")  # auto | push_to_talk
     record_audio_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Put each voice answer in the composer to edit before it's sent.
+    review_transcript: Mapped[bool] = mapped_column(Boolean, default=False)
     monthly_budget_usd: Mapped[float | None] = mapped_column(Float)
     # {task: {"provider": ..., "model": ..., "effort": ...}} - see jobprep.llm.routing
     task_models: Mapped[dict[str, Any] | None] = mapped_column(JSON)
