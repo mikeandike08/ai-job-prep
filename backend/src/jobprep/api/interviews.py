@@ -33,14 +33,19 @@ from jobprep.deps import CurrentUser, DbSession, Providers
 from jobprep.llm import ChatRequest, Done, LLMError, Sentence, TextDelta
 from jobprep.llm.routing import ProviderFactory
 from jobprep.services.interviews import (
+    CODE_LANGUAGES,
     LENGTHS,
+    MAX_CODE_CHARS,
     Difficulty,
     InterviewType,
     app_note,
     build_messages,
     build_system,
     clock_for,
+    has_coding,
+    latest_code,
     make_plan,
+    public_problem,
 )
 from jobprep.services.resumes import profile_for_prompt
 from jobprep.services.usage import record_usage
@@ -56,6 +61,7 @@ class InterviewIn(BaseModel):
     difficulty: Difficulty
     planned_minutes: int = Field(description="15, 30, 45 or 60")
     record_audio: bool = False
+    include_coding: bool = False
 
 
 class TurnOut(BaseModel):
@@ -63,6 +69,8 @@ class TurnOut(BaseModel):
     speaker: str
     text: str
     created_at: datetime
+    code_snapshot: str | None = None
+    code_language: str | None = None
 
 
 class InterviewOut(BaseModel):
@@ -75,6 +83,8 @@ class InterviewOut(BaseModel):
     planned_minutes: int
     status: str
     record_audio: bool
+    include_coding: bool = False
+    problem: dict[str, Any] | None = None
     cost_usd: float
     report_score: float | None = None
     report_partial: bool | None = None
@@ -106,6 +116,8 @@ def _out(db: Session, iv: Interview) -> InterviewOut:
         planned_minutes=iv.planned_minutes,
         status=iv.status,
         record_audio=iv.record_audio,
+        include_coding=has_coding(iv),
+        problem=iv.problem,
         cost_usd=iv.cost_usd,
         started_at=iv.started_at,
         ended_at=iv.ended_at,
@@ -124,7 +136,14 @@ def _turns(db: Session, iv_id: str) -> list[InterviewTurn]:
 
 
 def _turn_out(t: InterviewTurn) -> TurnOut:
-    return TurnOut(seq=t.seq, speaker=t.speaker, text=t.text, created_at=t.created_at)
+    return TurnOut(
+        seq=t.seq,
+        speaker=t.speaker,
+        text=t.text,
+        created_at=t.created_at,
+        code_snapshot=t.code_snapshot,
+        code_language=t.code_language,
+    )
 
 
 def _owned(db: Session, user: User, iv_id: str) -> Interview:
@@ -140,6 +159,15 @@ async def create_interview(
 ) -> InterviewOut:
     if body.planned_minutes not in LENGTHS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Length must be 15/30/45/60.")
+    if body.include_coding and body.type not in ("technical", "both"):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "A coding problem can be added to technical or mixed interviews.",
+        )
+    if body.type == "coding" and body.planned_minutes < 30:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Coding interviews need at least 30 minutes."
+        )
     job = _owned_job(db, user, body.job_id)
     persona = await ensure_persona(
         db, user, job, providers, export_dir=request.app.state.settings.personas_dir
@@ -154,6 +182,7 @@ async def create_interview(
         difficulty=body.difficulty,
         planned_minutes=body.planned_minutes,
         record_audio=body.record_audio,
+        include_coding=body.include_coding or body.type == "coding",
         status="setup",
     )
     db.add(iv)
@@ -213,6 +242,8 @@ class _Session:
             provider, tm = self.providers.for_task("interview_plan", self.task_models)
             plan = await make_plan(provider, tm, self.iv, persona_md, resume)
             self.iv.plan = plan.value.model_dump()
+            if has_coding(self.iv) and plan.value.coding_problem:
+                self.iv.problem = public_problem(plan.value.coding_problem)
             record_usage(
                 self.db,
                 task="interview_plan",
@@ -225,13 +256,16 @@ class _Session:
         self.iv.status = "live"
         self.iv.started_at = datetime.now(UTC)
         self.db.commit()
+        if self.iv.problem:
+            await self.send("problem", problem=self.iv.problem)
         await self.interviewer_turn()
 
-    async def answer(self, text: str, audio_ref: str | None = None) -> None:
+    async def answer(self, text: str, audio_ref: str | None = None, code: object = None) -> None:
         text = text.strip()[:MAX_ANSWER_CHARS]
-        if self.iv.status != "live" or not text:
-            return
         turns = _turns(self.db, self.iv.id)
+        language, snapshot = self._code_update(code, turns)
+        if self.iv.status != "live" or not (text or snapshot is not None):
+            return
         if turns and turns[-1].speaker == "candidate":
             await self.send("error", message="The interviewer is still responding.")
             return
@@ -244,12 +278,30 @@ class _Session:
                 text=text,
                 app_note=app_note(clock),
                 audio_path=self._audio_path(audio_ref),
+                code_snapshot=snapshot,
+                code_language=language if snapshot is not None else None,
             )
         )
         self.db.commit()
         await self.interviewer_turn()
         if clock.phase == "time_up":
             await self.end("time")
+
+    def _code_update(
+        self, code: object, turns: list[InterviewTurn]
+    ) -> tuple[str | None, str | None]:
+        """Validate the editor payload; return (language, code) only if it changed."""
+        if not has_coding(self.iv) or not isinstance(code, dict):
+            return None, None
+        language = code.get("language")
+        content = code.get("content")
+        if language not in CODE_LANGUAGES or not isinstance(content, str):
+            return None, None
+        content = content[:MAX_CODE_CHARS].rstrip()
+        prev_lang, prev_code = latest_code(turns)
+        if (language, content) == (prev_lang, prev_code) or (not content and prev_code is None):
+            return None, None
+        return language, content
 
     def _audio_path(self, audio_ref: str | None) -> str | None:
         """Only accept a bare file name that exists in this interview's recordings folder."""
@@ -340,7 +392,9 @@ async def interview_ws(ws: WebSocket, iv_id: str) -> None:
                     elif kind == "answer":
                         ref = msg.get("audio_ref")
                         await session.answer(
-                            str(msg.get("text", "")), ref if isinstance(ref, str) else None
+                            str(msg.get("text", "")),
+                            ref if isinstance(ref, str) else None,
+                            msg.get("code"),
                         )
                     elif kind == "end":
                         await session.end("user")

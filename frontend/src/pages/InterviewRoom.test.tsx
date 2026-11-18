@@ -75,6 +75,7 @@ describe('InterviewRoom', () => {
       type: 'answer',
       text: 'I build data pipelines.',
       audio_ref: null,
+      code: null,
     })
     expect(screen.getByText('I build data pipelines.')).toBeInTheDocument()
     expect(box).toBeDisabled()

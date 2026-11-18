@@ -28,7 +28,7 @@ def test_app_notes():
 
 def test_base_persona_loads():
     body, version = load_base()
-    assert version == "1"
+    assert version == "2"
     assert body.startswith("# Base interviewer")
     assert "question at a time" in body.lower()
 

@@ -10,8 +10,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 RUBRIC_VERSION = "v1"
+# v2 = v1 plus the coding group; used only for interviews that included coding, so v1 scores
+# stay comparable with each other.
+RUBRIC_VERSION_CODING = "v2"
 
-Group = Literal["behavioral", "technical", "resume"]
+Group = Literal["behavioral", "technical", "resume", "coding"]
 
 
 @dataclass(frozen=True)
@@ -48,23 +51,46 @@ DIMENSIONS: tuple[Dimension, ...] = (
               "Can go well beyond what the resume says about their own work."),
     Dimension("resume_consistency", "resume", "Consistency with resume",
               "What they say matches the level and claims on their resume."),
+    Dimension("problem_understanding", "coding", "Problem understanding",
+              "Restates the problem, asks clarifying questions, pins down inputs and edge cases."),
+    Dimension("approach", "coding", "Approach & data structures",
+              "Finds a sound approach, compares options, picks fitting data structures.", 1.5),
+    Dimension("correctness", "coding", "Correctness",
+              "The final code solves the problem, including edge cases.", 1.5),
+    Dimension("complexity", "coding", "Complexity analysis",
+              "States and justifies time and space complexity correctly."),
+    Dimension("code_quality", "coding", "Code quality",
+              "Readable, well-structured code with clear names; idiomatic for the language."),
+    Dimension("testing", "coding", "Testing & edge cases",
+              "Traces examples, proposes tests, catches their own bugs."),
+    Dimension("coding_communication", "coding", "Communicating while coding",
+              "Thinks aloud, explains decisions, responds well to hints."),
 )  # fmt: skip
 
 GROUPS_BY_TYPE: dict[str, tuple[Group, ...]] = {
     "behavioral": ("behavioral", "resume"),
     "technical": ("technical", "resume"),
     "both": ("behavioral", "technical", "resume"),
+    "coding": ("coding",),
 }
 
 
-def dimensions_for(interview_type: str) -> list[Dimension]:
+def dimensions_for(interview_type: str, coding: bool = False) -> list[Dimension]:
     groups = GROUPS_BY_TYPE[interview_type]
+    if coding and "coding" not in groups:
+        groups = (*groups, "coding")
     return [d for d in DIMENSIONS if d.group in groups]
 
 
-def overall_score(scores: dict[str, int | None], interview_type: str) -> float | None:
+def rubric_version(interview_type: str, coding: bool = False) -> str:
+    return RUBRIC_VERSION_CODING if coding or interview_type == "coding" else RUBRIC_VERSION
+
+
+def overall_score(
+    scores: dict[str, int | None], interview_type: str, coding: bool = False
+) -> float | None:
     """Weighted mean of assessed dimensions, mapped from 1-5 onto 0-100."""
-    dims = {d.id: d for d in dimensions_for(interview_type)}
+    dims = {d.id: d for d in dimensions_for(interview_type, coding)}
     pairs = [(dims[k].weight, v) for k, v in scores.items() if k in dims and v is not None]
     if not pairs:
         return None
@@ -73,9 +99,9 @@ def overall_score(scores: dict[str, int | None], interview_type: str) -> float |
     return round((mean - 1) / 4 * 100, 1)
 
 
-def rubric_text(interview_type: str) -> str:
+def rubric_text(interview_type: str, coding: bool = False) -> str:
     lines = []
-    for d in dimensions_for(interview_type):
+    for d in dimensions_for(interview_type, coding):
         lines.append(f"- `{d.id}` ({d.group}) {d.name}: {d.description}")
     return "\n".join(lines)
 

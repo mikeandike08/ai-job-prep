@@ -4,6 +4,15 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (code editor PR 1)
+- Built the editor and interviewer integration: coding type and option, problem in the plan, CodeMirror split room, change-only code snapshots, base persona v2, rubric v2, final code on the report. See [[Code Editor]] § As built. Verified in the browser: real CodeMirror (highlighting, indent), the code snapshot reached the interviewer, and the layout holds at 508 px.
+
+## 2026-11-18 (code editor researched)
+- Researched the in-app editor. **CodeMirror 6 over Monaco** (~1 MB vs ~100 MB; no worker/CSP friction in the desktop app). Owner chose: Python + JS/TS run sandboxed in the browser (Pyodide / Web Worker); problems tailored by Claude, validated against a reference solution, with a bank as fallback; a coding option on technical interviews plus a "Coding" type; languages Python, JS/TS, Java, C++, Go. Plan: [[Code Editor]], three PRs.
+
+## 2026-11-18 (release fix)
+- The first `v0.1.0` release run built all installers but failed to upload them (`GITHUB_TOKEN is required`): `tauri-action` needs the token as an env var. Fixed in #43, and the `v0.1.0` tag was moved to the fixed commit. No release had been created, so nothing was half-published.
+
 ## 2026-11-18 (M4 built)
 - #41 merged: data export/delete (#31) and cost dashboard with monthly budget (#29).
 - Desktop app (#28), Docker and the release pipeline: see [[ADR-008 Desktop Packaging]]. Rust 1.100 installed via rustup (owner approved; `--no-modify-path`, so cargo lives at `~/.cargo/bin`).

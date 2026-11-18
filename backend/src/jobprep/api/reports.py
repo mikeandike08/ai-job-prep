@@ -20,7 +20,8 @@ from jobprep.grading.grader import (
     normalise_scores,
     overall_from,
 )
-from jobprep.grading.rubric import RUBRIC_VERSION
+from jobprep.grading.rubric import rubric_version
+from jobprep.services.interviews import has_coding, latest_code
 from jobprep.services.resumes import profile_for_prompt
 from jobprep.services.usage import record_usage
 
@@ -41,6 +42,7 @@ class ReportOut(BaseModel):
     summary: str
     question_notes: list[Any]
     next_focus: list[str]
+    final_code: dict[str, str] | None = None
     provider: str
     model: str
     partial: bool
@@ -74,6 +76,7 @@ def _out(r: Report) -> ReportOut:
         summary=r.summary_md,
         question_notes=d.get("question_notes", []),
         next_focus=d.get("next_focus", []),
+        final_code=d.get("final_code"),
         provider=r.provider,
         model=r.model,
         partial=r.partial,
@@ -85,6 +88,11 @@ def latest_report(db: Session, interview_id: str) -> Report | None:
     return db.scalars(
         select(Report).where(Report.interview_id == interview_id).order_by(Report.created_at.desc())
     ).first()
+
+
+def _final_code(turns) -> dict[str, str] | None:
+    language, code = latest_code(turns)
+    return {"language": language or "text", "code": code} if code else None
 
 
 def is_partial(iv: Interview) -> bool:
@@ -136,8 +144,9 @@ async def create_report(
         ),
     )
     out = result.value
-    scores = normalise_scores(out, iv.type)
-    overall = overall_from(scores, iv.type)
+    coding = has_coding(iv)
+    scores = normalise_scores(out, iv.type, coding)
+    overall = overall_from(scores, iv.type, coding)
     if overall is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -145,7 +154,7 @@ async def create_report(
         )
     report = Report(
         interview_id=iv.id,
-        rubric_version=RUBRIC_VERSION,
+        rubric_version=rubric_version(iv.type, coding),
         overall_score=overall,
         scores=scores,
         strengths=[s.model_dump() for s in out.strengths],
@@ -156,6 +165,7 @@ async def create_report(
             "next_focus": out.next_focus,
             "type": iv.type,
             "difficulty": iv.difficulty,
+            "final_code": _final_code(turns),
         },
         provider=provider.name,
         model=result.model,

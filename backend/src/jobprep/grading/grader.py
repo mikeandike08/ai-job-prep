@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -10,6 +11,7 @@ from jobprep.db.models import Interview, InterviewTurn
 from jobprep.grading.rubric import SCALE, dimensions_for, overall_score, rubric_text
 from jobprep.llm import ChatMessage, ChatRequest, JsonResult, LLMProvider, SystemPart
 from jobprep.llm.routing import TaskModel
+from jobprep.services.interviews import has_coding
 
 MIN_CANDIDATE_TURNS = 2
 
@@ -70,9 +72,17 @@ Rubric dimensions (use these exact ids):
 
 
 def transcript_text(turns: list[InterviewTurn]) -> str:
-    """Speaker-labelled transcript. App clock notes are not included."""
+    """Speaker-labelled transcript with editor snapshots. App clock notes are not included."""
+    from jobprep.services.interviews import code_block
+
     who = {"interviewer": "Interviewer", "candidate": "Candidate"}
-    return "\n\n".join(f"{who[t.speaker]}: {t.text}" for t in turns)
+    lines = []
+    for t in turns:
+        text = f"{who[t.speaker]}: {t.text or '(shared a code update)'}"
+        if t.code_snapshot is not None:
+            text += "\n" + code_block(t.code_language, t.code_snapshot)
+        lines.append(text)
+    return "\n\n".join(lines)
 
 
 def candidate_turns(turns: list[InterviewTurn]) -> int:
@@ -96,19 +106,34 @@ async def grade(
             "<transcript>\n" + transcript_text(turns) + "\n</transcript>",
         ]
     )
+    coding = has_coding(iv)
+    extra = ""
+    if coding:
+        extra = (
+            "\n\nThis interview included coding. Grade the coding dimensions from the editor "
+            "snapshots (the last one is their final code) and the discussion. Judge whether the "
+            "final code is correct by reasoning through the problem and examples; no tests were "
+            "run. Don't penalise trivial syntax slips that an interviewer would ignore."
+        )
+        if iv.problem:
+            user = "<problem>\n" + json.dumps(iv.problem, indent=1) + "\n</problem>\n\n" + user
     req = ChatRequest(
         model=tm.model,
         effort=tm.effort,
         max_tokens=16000,
-        system=[SystemPart(text=SYSTEM.format(scale=SCALE, rubric=rubric_text(iv.type)))],
+        system=[
+            SystemPart(text=SYSTEM.format(scale=SCALE, rubric=rubric_text(iv.type, coding)) + extra)
+        ],
         messages=[ChatMessage(role="user", content=user)],
     )
     return await provider.complete_json(req, GradeOut)
 
 
-def normalise_scores(out: GradeOut, interview_type: str) -> dict[str, dict[str, Any]]:
+def normalise_scores(
+    out: GradeOut, interview_type: str, coding: bool = False
+) -> dict[str, dict[str, Any]]:
     """Keep only known dimensions, clamp scores to 1-5, fill missing ones as not assessed."""
-    known = {d.id: d for d in dimensions_for(interview_type)}
+    known = {d.id: d for d in dimensions_for(interview_type, coding)}
     got = {d.id: d for d in out.dimensions if d.id in known}
     result: dict[str, dict[str, Any]] = {}
     for dim_id, dim in known.items():
@@ -124,5 +149,7 @@ def normalise_scores(out: GradeOut, interview_type: str) -> dict[str, dict[str, 
     return result
 
 
-def overall_from(scores: dict[str, dict[str, Any]], interview_type: str) -> float | None:
-    return overall_score({k: v["score"] for k, v in scores.items()}, interview_type)
+def overall_from(
+    scores: dict[str, dict[str, Any]], interview_type: str, coding: bool = False
+) -> float | None:
+    return overall_score({k: v["score"] for k, v in scores.items()}, interview_type, coding)
