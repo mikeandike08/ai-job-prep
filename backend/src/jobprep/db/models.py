@@ -76,6 +76,8 @@ class Interview(IdMixin, Base):
     plan: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     # Coding: a problem section on technical/both, or the whole "coding" type.
     include_coding: Mapped[bool] = mapped_column(Boolean, default=False)
+    # mix | tailored | classic (classic = a well-known LeetCode-style problem from the bank)
+    problem_style: Mapped[str] = mapped_column(String(16), default="mix")
     problem: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # what the candidate sees
     provider: Mapped[str | None] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(100))

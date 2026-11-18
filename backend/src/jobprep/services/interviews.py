@@ -47,7 +47,10 @@ class InterviewPlan(BaseModel):
     focus_competencies: list[str]
     sections: list[PlanSection]
     coding_problem: GeneratedProblem | None = Field(
-        default=None, description="Required when the session includes coding, otherwise null"
+        default=None, description="Write one only for TAILORED problem style, otherwise null"
+    )
+    classic_problem_id: str | None = Field(
+        default=None, description="For CLASSIC problem style: an id from the catalog, else null"
     )
 
 
@@ -127,15 +130,21 @@ def build_system(iv: Interview, persona_md: str | None, resume: str) -> list[Sys
 
 
 async def make_plan(
-    provider: LLMProvider, tm: TaskModel, iv: Interview, persona_md: str | None, resume: str
+    provider: LLMProvider,
+    tm: TaskModel,
+    iv: Interview,
+    persona_md: str | None,
+    resume: str,
+    coding_note: str | None = None,
 ) -> JsonResult[InterviewPlan]:
-    user = "\n\n".join(
-        [
-            session_block(iv),
-            "<job_notes>\n" + (persona_md or "(none)") + "\n</job_notes>",
-            "<resume>\n" + resume + "\n</resume>",
-        ]
-    )
+    parts = [
+        session_block(iv),
+        "<job_notes>\n" + (persona_md or "(none)") + "\n</job_notes>",
+        "<resume>\n" + resume + "\n</resume>",
+    ]
+    if coding_note:
+        parts.append(coding_note)
+    user = "\n\n".join(parts)
     req = ChatRequest(
         model=tm.model,
         effort=tm.effort,

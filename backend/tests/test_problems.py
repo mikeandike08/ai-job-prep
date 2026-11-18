@@ -40,9 +40,11 @@ def test_bank_problem_is_valid_and_reference_passes(problem):
 
 def test_bank_shape():
     problems = bank()
-    assert len(problems) == 24
+    assert len(problems) == 36
     assert {p.difficulty for p in problems} == {"easy", "medium", "hard"}
-    assert len({p.id for p in problems}) == 24
+    assert len({p.id for p in problems}) == 36
+    assert sum(1 for p in problems if p.leetcode) == 34
+    assert len({p.leetcode.number for p in problems if p.leetcode}) == 34
     for p in problems:
         view = public_view(p)
         assert set(view["starters"]) == set(LANGUAGES)

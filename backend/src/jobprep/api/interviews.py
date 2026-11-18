@@ -29,9 +29,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jobprep.api.jobs import _owned_job, ensure_persona
-from jobprep.coding.problems import choose_problem
+from jobprep.coding.problems import (
+    ProblemStyle,
+    choose_problem,
+    coding_note,
+    pick_classic,
+)
 from jobprep.coding.spec import interviewer_view, public_view
-from jobprep.db.models import Interview, InterviewTurn, Persona, Resume, User, UserSettings
+from jobprep.db.models import (
+    Interview,
+    InterviewTurn,
+    Job,
+    Persona,
+    Resume,
+    User,
+    UserSettings,
+)
 from jobprep.deps import CurrentUser, DbSession, Providers
 from jobprep.llm import ChatRequest, Done, LLMError, Sentence, TextDelta
 from jobprep.llm.routing import ProviderFactory
@@ -67,6 +80,7 @@ class InterviewIn(BaseModel):
     planned_minutes: int = Field(description="15, 30, 45 or 60")
     record_audio: bool = False
     include_coding: bool = False
+    problem_style: ProblemStyle = "mix"
 
 
 class TurnOut(BaseModel):
@@ -188,6 +202,7 @@ async def create_interview(
         planned_minutes=body.planned_minutes,
         record_audio=body.record_audio,
         include_coding=body.include_coding or body.type == "coding",
+        problem_style=body.problem_style,
         status="setup",
     )
     db.add(iv)
@@ -245,9 +260,21 @@ class _Session:
         if not self.iv.plan:
             await self.send("status", message="Planning your interview…")
             provider, tm = self.providers.for_task("interview_plan", self.task_models)
-            plan = await make_plan(provider, tm, self.iv, persona_md, resume)
-            self.iv.plan = plan.value.model_dump()
+            style, note = None, None
             if has_coding(self.iv):
+                style = self._effective_style()
+                job = self.db.get(Job, self.iv.job_id) if self.iv.job_id else None
+                note = coding_note(
+                    style,
+                    self.iv.difficulty,
+                    self._used_problem_ids(),
+                    job.company if job else None,
+                )
+            plan = await make_plan(provider, tm, self.iv, persona_md, resume, note)
+            self.iv.plan = {**plan.value.model_dump(), "problem_style": style}
+            if style == "classic":
+                self._set_classic(plan.value.classic_problem_id)
+            elif style:
                 self._set_problem(plan.value.coding_problem)
                 if can_verify and self.iv.problem and self.iv.problem["source"] == "generated":
                     await self._verify_generated()
@@ -332,27 +359,47 @@ class _Session:
             reason += f": {str(result['error'])[:200]}"
         self._set_problem(None, reason=reason)
 
+    def _previous_problems(self) -> list[dict[str, Any]]:
+        """Problems from this user's earlier interviews, newest first."""
+        rows = self.db.scalars(
+            select(Interview.problem)
+            .where(Interview.user_id == self.iv.user_id, Interview.id != self.iv.id)
+            .order_by(Interview.created_at.desc())
+        )
+        return [p for p in rows if p]
+
+    def _used_problem_ids(self) -> set[str]:
+        return {p["id"] for p in self._previous_problems() if p.get("id")}
+
+    def _effective_style(self) -> str:
+        """Mix alternates: after a tailored problem comes a classic one, and vice versa."""
+        if self.iv.problem_style in ("tailored", "classic"):
+            return self.iv.problem_style
+        previous = self._previous_problems()
+        if previous and previous[0].get("source") == "bank":
+            return "tailored"
+        return "classic"
+
+    def _set_classic(self, chosen_id: str | None) -> None:
+        problem = pick_classic(chosen_id, self.iv.difficulty, self._used_problem_ids(), self.iv.id)
+        self._store_problem(problem, None if chosen_id == problem.id else "planner pick invalid")
+
     def _set_problem(self, generated, reason: str | None = None) -> None:
         """Validated generated problem, or a curated one; split into public/private views."""
-        used = {
-            (p or {}).get("id")
-            for p in self.db.scalars(
-                select(Interview.problem).where(
-                    Interview.user_id == self.iv.user_id, Interview.id != self.iv.id
-                )
-            )
-        }
         problem, fallback_reason = choose_problem(
             generated,
             difficulty=self.iv.difficulty,
             interview_id=self.iv.id,
-            used_ids={u for u in used if u},
+            used_ids=self._used_problem_ids(),
         )
+        self._store_problem(problem, reason or fallback_reason)
+
+    def _store_problem(self, problem, reason: str | None) -> None:
         plan = dict(self.iv.plan or {})
         plan["coding_problem"] = interviewer_view(problem)
         plan[PRIVATE_PROBLEM_KEY] = problem.model_dump()
-        if reason or fallback_reason:
-            plan["coding_problem_fallback"] = reason or fallback_reason
+        if reason:
+            plan["coding_problem_fallback"] = reason
         self.iv.plan = plan
         self.iv.problem = public_view(problem)
 

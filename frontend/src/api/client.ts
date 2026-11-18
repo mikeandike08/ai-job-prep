@@ -84,7 +84,11 @@ export interface CodingProblem {
   starters?: Partial<Record<CodeLanguage, string>>
   source?: 'generated' | 'bank'
   test_count?: number
+  verified?: boolean
+  leetcode?: { number: number; slug: string; variant: boolean; url: string } | null
 }
+
+export type ProblemStyle = 'mix' | 'tailored' | 'classic'
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
 export interface Interview {
@@ -129,6 +133,7 @@ export interface InterviewIn {
   planned_minutes: number
   record_audio?: boolean
   include_coding?: boolean
+  problem_style?: ProblemStyle
 }
 
 export type Preset = 'best' | 'hybrid' | 'free'
