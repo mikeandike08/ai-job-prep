@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     uv_path: str | None = None
     # Set by the desktop launcher: lets it ask the server to shut down cleanly.
     shutdown_token: str | None = None
+    # Set by the desktop launcher: exit if this process disappears (force-quit, crash).
+    parent_pid: int | None = None
     # "keyring" (OS keychain; default) or "file" (Docker: <data>/secrets.json, mode 600).
     secrets_backend: Literal["keyring", "file"] = "keyring"
 

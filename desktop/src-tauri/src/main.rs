@@ -6,6 +6,7 @@
 // 3. Starts `jobprep-serve` on a free 127.0.0.1 port, serving the bundled frontend.
 // 4. Points the window at it once /api/health answers.
 // 5. On quit, asks the backend to shut down cleanly (so Kokoro stops too), then kills it.
+// 6. Checks GitHub Releases for a signed update and offers to install it (Tauri updater).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::hash_map::RandomState;
@@ -110,6 +111,7 @@ fn start_server(app: &AppHandle, win: &WebviewWindow) -> Result<(), String> {
     cmd.args(["--host", "127.0.0.1", "--port", &port.to_string()])
         .env("JOBPREP_STATIC_DIR", resources.join("frontend"))
         .env("JOBPREP_SHUTDOWN_TOKEN", &state.token)
+        .env("JOBPREP_PARENT_PID", std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(log_err));
@@ -131,6 +133,7 @@ fn start_server(app: &AppHandle, win: &WebviewWindow) -> Result<(), String> {
         if healthy(port) {
             let url = Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
             win.navigate(url).map_err(|e| e.to_string())?;
+            check_for_updates(app.clone());
             return Ok(());
         }
         if let Some(Ok(Some(status))) = state.child.lock().unwrap().as_mut().map(|c| c.try_wait()) {
@@ -208,6 +211,85 @@ fn launch(app: AppHandle) {
     });
 }
 
+/// Ask the user before installing; the update must be signed with our updater key
+/// (public key in tauri.conf.json). For testing: JOBPREP_UPDATE_URL overrides the feed and
+/// JOBPREP_UPDATE_AUTO_INSTALL=1 installs without asking (the signature is still checked).
+fn check_for_updates(app: AppHandle) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    use tauri_plugin_updater::UpdaterExt;
+
+    tauri::async_runtime::spawn(async move {
+        let mut builder = app.updater_builder();
+        if let Some(url) = std::env::var("JOBPREP_UPDATE_URL").ok().and_then(|u| Url::parse(&u).ok()) {
+            builder = match builder.endpoints(vec![url]) {
+                Ok(b) => b,
+                Err(e) => return update_log(&app, &format!("bad update URL: {e}")),
+            };
+        }
+        update_log(&app, &format!("checking for updates (current {})", app.package_info().version));
+        let updater = match builder.build() {
+            Ok(u) => u,
+            Err(e) => return update_log(&app, &e.to_string()),
+        };
+        // Offline, private repo, or no newer version: stay quiet (log only).
+        let update = match updater.check().await {
+            Ok(Some(u)) => u,
+            Ok(None) => return update_log(&app, "up to date"),
+            Err(e) => return update_log(&app, &format!("check failed: {e}")),
+        };
+        update_log(&app, &format!("{} available", update.version));
+        if std::env::var("JOBPREP_UPDATE_AUTO_INSTALL").as_deref() == Ok("1") {
+            stop_backend(&app);
+            match update.download_and_install(|_, _| {}, || {}).await {
+                Ok(()) => app.restart(),
+                Err(e) => update_log(&app, &format!("install failed: {e}")),
+            }
+            return;
+        }
+        let notes = update.body.clone().unwrap_or_default();
+        let message = format!(
+            "AI Job Prep {} is available (you have {}).\n\n{}",
+            update.version, update.current_version, notes
+        );
+        let app2 = app.clone();
+        app.dialog()
+            .message(message)
+            .title("Update available")
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Update and restart".into(),
+                "Later".into(),
+            ))
+            .show(move |install| {
+                if !install {
+                    return;
+                }
+                tauri::async_runtime::spawn(async move {
+                    // Stop the engine first so its files aren't in use during the install.
+                    stop_backend(&app2);
+                    match update.download_and_install(|_, _| {}, || {}).await {
+                        Ok(()) => app2.restart(),
+                        Err(e) => update_log(&app2, &format!("install failed: {e}")),
+                    }
+                });
+            });
+    });
+}
+
+/// Append a line to <data>/AIJobPrep/logs/updater.log (a GUI app has nowhere to print).
+fn update_log(app: &AppHandle, line: &str) {
+    use std::io::Write;
+    eprintln!("updater: {line}");
+    let dir = data_dir(app).join("logs");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("updater.log")) {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "{secs} {line}");
+    }
+}
+
 fn stop_backend(app: &AppHandle) {
     let state = app.state::<Backend>();
     let port = *state.port.lock().unwrap();
@@ -236,6 +318,9 @@ fn stop_backend(app: &AppHandle) {
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
         .manage(Backend {
             child: Mutex::new(None),
             port: Mutex::new(None),

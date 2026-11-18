@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (auto-updates)
+- Desktop app checks a signed `latest.json` feed on launch and offers "Update and restart". Tested locally: 0.2.0 updated itself to 0.2.1. Also fixed backends left running when the app is force-killed (parent-PID watchdog). **Blocker:** the repo is private, so the GitHub feed isn't reachable yet. See [[ADR-010 Auto-updates]].
+
 ## 2026-11-18 (security hardening)
 - Host allow-list, Origin checks for WebSockets and writes, security headers, CSP. Verified against the production build in the browser. See [[ADR-009 Local Security]].
 
