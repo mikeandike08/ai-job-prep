@@ -54,10 +54,17 @@ export function ProblemPanel({
         <details className="card problem" open>
           <summary>
             <strong>{problem.title}</strong>{' '}
-            {problem.source && (
-              <span className="pill small">
-                {problem.source === 'bank' ? 'Classic problem' : 'Tailored to this job'}
-              </span>
+            {problem.leetcode ? (
+              <a className="pill small" href={problem.leetcode.url} target="_blank" rel="noreferrer">
+                LeetCode {problem.leetcode.number}
+                {problem.leetcode.variant ? ' (variant)' : ''}
+              </a>
+            ) : (
+              problem.source && (
+                <span className="pill small">
+                  {problem.source === 'bank' ? 'Classic problem' : 'Tailored to this job'}
+                </span>
+              )
             )}
           </summary>
           <div className="stack-sm">

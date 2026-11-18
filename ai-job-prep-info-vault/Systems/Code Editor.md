@@ -78,6 +78,16 @@ Roughly 3 PRs. Nothing needs new installs on the dev machine; Pyodide downloads 
 - **Verifying generated problems:** on `start`, a client that can run code (`can_verify`) receives `verify` with the reference solution and tests. It runs them in the Python sandbox and replies `verify_result`. Any failure, timeout or sandbox error switches to a bank problem (the reason is recorded). Verified problems are marked `verified: true`. **Trade-off:** the reference solution passes through the candidate's browser (not displayed). Acceptable for a single-user practice tool; revisit if the app is ever hosted.
 - **Bug caught in the browser:** Pyodide 314 loads `pyodide.asm.mjs`, which wasn't in the allow-list. Verification failed safely and fell back to the bank until it was added.
 
+## LeetCode mix (owner request, 2026-11-18)
+Owner: problems should mix existing LeetCode problems (companies often use them) with company-tailored ones.
+- **Constraint:** LeetCode's problem text is copyrighted and its per-company frequency lists are a Premium feature, so we **don't copy or scrape LeetCode**. Our classic problems are the same well-known problems, **written in our own words**, each linked to the original.
+- **Bank is now 36 problems** (12 easy / 13 medium / 11 hard): 34 map to a LeetCode problem (`leetcode: {number, slug, variant}`; `variant` = our I/O differs slightly, e.g. returns a new list). The 2 originals are status-code counting and the rate limiter. New: LC 704, 217, 125, 70, 15, 207, 33, 139, 198, 23, 52, 10. All references are verified in CI.
+- **Problem style** per interview (`interviews.problem_style`, migration 0006):
+  - **Mix** (default) alternates: after a classic comes a tailored problem and vice versa (first ever is classic).
+  - **Classic**: the planner gets a catalog of unused LeetCode-mapped problems at the right difficulty and picks the one that best fits what the company is known to ask (`classic_problem_id`). An invalid pick falls back to a random unused classic.
+  - **Tailored**: an original, generated problem resembling real work at the company (verified in the sandbox, bank fallback).
+- **UI:** a "Coding problem" picker on New interview, and a **"LeetCode 56"** badge linking to the original (with "(variant)" where relevant).
+
 ## Decisions (owner, 2026-11-18)
 - **Execution:** run **Python + JS/TS sandboxed in the browser**. Other languages are editor-only, and the interviewer reviews them.
 - **Problems:** **both**. Claude tailors the problem to the job and it's validated against its own reference solution; the curated bank is the fallback.

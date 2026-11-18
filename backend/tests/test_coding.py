@@ -15,7 +15,8 @@ def create(client, fake, **body):
 
     fake.replies = [PERSONA_MD]
     job = make_job(client).json()
-    payload = {"job_id": job["id"], "difficulty": "medium", "planned_minutes": 45, **body}
+    payload = {"job_id": job["id"], "difficulty": "medium", "planned_minutes": 45,
+               "problem_style": "tailored", **body}  # fmt: skip
     return client.post("/api/interviews", json=payload)
 
 

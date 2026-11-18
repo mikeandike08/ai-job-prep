@@ -41,6 +41,7 @@ const STARTERS = {
 const PROBLEM = {
   title: 'Merge intervals',
   source: 'bank',
+  leetcode: { number: 56, slug: 'merge-intervals', variant: false, url: 'https://leetcode.com/problems/merge-intervals/' },
   starters: STARTERS,
   statement: 'Merge overlapping intervals.\n\nReturn them sorted.',
   examples: [{ input: '[[1,3],[2,4]]', output: '[[1,4]]', explanation: 'They overlap.' }],
@@ -78,7 +79,10 @@ describe('InterviewRoom (coding)', () => {
     expect(screen.getByText('Return them sorted.')).toBeInTheDocument()
     const editor = await screen.findByLabelText('Code editor')
     expect((editor as HTMLTextAreaElement).value).toBe(STARTERS.python)
-    expect(screen.getByText('Classic problem')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'LeetCode 56' })).toHaveAttribute(
+      'href',
+      'https://leetcode.com/problems/merge-intervals/',
+    )
     expect(screen.getByText('Interviewer is up to date')).toBeInTheDocument() // stub isn't "changes"
 
     // Switching language swaps the untouched stub.

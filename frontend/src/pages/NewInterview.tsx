@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { type Difficulty, type InterviewType, type Job, api } from '../api/client'
+import { type Difficulty, type InterviewType, type Job, type ProblemStyle, api } from '../api/client'
 
 const TYPES: { value: InterviewType; label: string; hint: string }[] = [
   { value: 'behavioral', label: 'Behavioral', hint: 'Past experiences, STAR stories' },
@@ -28,6 +28,8 @@ export function NewInterview() {
   const [hasResume, setHasResume] = useState(true)
   const [record, setRecord] = useState(false)
   const [includeCoding, setIncludeCoding] = useState(false)
+  const [problemStyle, setProblemStyle] = useState<ProblemStyle>('mix')
+  const coding = type === 'coding' || ((type === 'technical' || type === 'both') && includeCoding)
   const [voiceReady, setVoiceReady] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -69,6 +71,7 @@ export function NewInterview() {
         planned_minutes: minutes,
         record_audio: voiceReady && record,
         include_coding: (type === 'technical' || type === 'both') && includeCoding,
+        problem_style: problemStyle,
       })
       navigate(`/interviews/${iv.id}`)
     } catch (err) {
@@ -208,6 +211,20 @@ export function NewInterview() {
             />
             Include a coding problem (shared editor; about 40% of the time)
           </label>
+        )}
+        {coding && (
+          <div className="field">
+            <label htmlFor="problem-style">Coding problem</label>
+            <select
+              id="problem-style"
+              value={problemStyle}
+              onChange={(e) => setProblemStyle(e.target.value as ProblemStyle)}
+            >
+              <option value="mix">Mix: alternate LeetCode classics and company-style problems</option>
+              <option value="classic">Classic: a well-known LeetCode problem this company might ask</option>
+              <option value="tailored">Tailored: an original problem based on this job</option>
+            </select>
+          </div>
         )}
         {voiceReady && (
           <label className="row center small">

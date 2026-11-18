@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (LeetCode mix)
+- Owner asked for a mix of real LeetCode problems and company-tailored ones. Not copying or scraping LeetCode (copyright, Premium data). Instead: 34 classic bank problems mapped and linked to their LeetCode numbers (12 new), plus a per-interview Problem style (Mix / Classic / Tailored), with the planner choosing the classic that fits the company. See [[Code Editor]] § LeetCode mix.
+
 ## 2026-11-18 (code editor PR 3: done)
 - Sandboxed runs for Python (Pyodide 314.0.7, served and cached by the backend) and JS/TS (worker + sucrase), Run tests UI, run results to the interviewer and grader, and in-browser verification of generated problems with bank fallback. Browser-verified: wrong solution 3/6 with real errors and stdout; correct Python/JS/TS 6/6; infinite loop timed out; five sandbox-escape attempts all failed with zero requests reaching the backend. See [[Code Editor]] § PR 3.
 

@@ -47,6 +47,19 @@ class TestCase(BaseModel):
     explanation: str = ""
 
 
+class LeetCodeRef(BaseModel):
+    """The well-known LeetCode problem this one corresponds to. Statements are written in our
+    own words (LeetCode's text is copyrighted); `variant` means the I/O differs slightly."""
+
+    number: int
+    slug: str
+    variant: bool = False
+
+    @property
+    def url(self) -> str:
+        return f"https://leetcode.com/problems/{self.slug}/"
+
+
 class Problem(BaseModel):
     """Full problem, private parts included. Lives in the interview's plan."""
 
@@ -63,6 +76,7 @@ class Problem(BaseModel):
     hints: list[str] = []
     expected_approach: str = ""
     source: Literal["generated", "bank"] = "generated"
+    leetcode: LeetCodeRef | None = None
 
 
 # ---- type checking ----------------------------------------------------------------
@@ -248,6 +262,7 @@ def public_view(p: Problem) -> dict[str, Any]:
         "starters": {lang: starter_code(p.signature, lang) for lang in LANGUAGES},
         "source": p.source,
         "test_count": len(p.tests),
+        "leetcode": ({**p.leetcode.model_dump(), "url": p.leetcode.url} if p.leetcode else None),
     }
 
 
