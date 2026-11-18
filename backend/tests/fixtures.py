@@ -78,9 +78,29 @@ def grade_reply(score=4, extra_dims=()):
 PROBLEM = {
     "title": "Merge intervals",
     "statement": "Merge overlapping intervals.",
-    "examples": [{"input": "[[1,3],[2,4]]", "output": "[[1,4]]", "explanation": ""}],
     "constraints": ["n <= 10^5"],
+    "tags": ["sorting"],
+    "function_name": "merge",
+    "params": [{"name": "intervals", "type": "int[][]"}],
+    "returns": "int[][]",
+    "compare": "exact",
+    "tests": [
+        {"args_json": "[[[1,3],[2,4]]]", "expected_json": "[[1,4]]", "visible": True,
+         "explanation": "They overlap."},
+        {"args_json": "[[[1,2],[5,6]]]", "expected_json": "[[1,2],[5,6]]", "visible": True,
+         "explanation": ""},
+        {"args_json": "[[]]", "expected_json": "[]", "visible": False, "explanation": ""},
+        {"args_json": "[[[1,4],[4,5]]]", "expected_json": "[[1,5]]", "visible": False,
+         "explanation": ""},
+        {"args_json": "[[[5,9],[1,10]]]", "expected_json": "[[1,10]]", "visible": False,
+         "explanation": ""},
+    ],
+    "reference_solution_python": (
+        "def merge(intervals):\n    out = []\n    for s, e in sorted(intervals):\n"
+        "        if out and s <= out[-1][1]:\n            out[-1][1] = max(out[-1][1], e)\n"
+        "        else:\n            out.append([s, e])\n    return out\n"
+    ),
     "hints": ["Sort first"],
     "expected_approach": "Sort and sweep, O(n log n).",
-}
+}  # fmt: skip
 CODING_PLAN = {**PLAN, "coding_problem": PROBLEM}

@@ -794,3 +794,11 @@ main:has(.room-split) {
     max-height: none;
   }
 }
+
+.problem p code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg);
+}

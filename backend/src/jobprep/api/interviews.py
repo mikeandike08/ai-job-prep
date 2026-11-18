@@ -28,6 +28,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jobprep.api.jobs import _owned_job, ensure_persona
+from jobprep.coding.problems import choose_problem
+from jobprep.coding.spec import interviewer_view, public_view
 from jobprep.db.models import Interview, InterviewTurn, Persona, Resume, User, UserSettings
 from jobprep.deps import CurrentUser, DbSession, Providers
 from jobprep.llm import ChatRequest, Done, LLMError, Sentence, TextDelta
@@ -36,6 +38,7 @@ from jobprep.services.interviews import (
     CODE_LANGUAGES,
     LENGTHS,
     MAX_CODE_CHARS,
+    PRIVATE_PROBLEM_KEY,
     Difficulty,
     InterviewType,
     app_note,
@@ -45,7 +48,6 @@ from jobprep.services.interviews import (
     has_coding,
     latest_code,
     make_plan,
-    public_problem,
 )
 from jobprep.services.resumes import profile_for_prompt
 from jobprep.services.usage import record_usage
@@ -242,8 +244,8 @@ class _Session:
             provider, tm = self.providers.for_task("interview_plan", self.task_models)
             plan = await make_plan(provider, tm, self.iv, persona_md, resume)
             self.iv.plan = plan.value.model_dump()
-            if has_coding(self.iv) and plan.value.coding_problem:
-                self.iv.problem = public_problem(plan.value.coding_problem)
+            if has_coding(self.iv):
+                self._set_problem(plan.value.coding_problem)
             record_usage(
                 self.db,
                 task="interview_plan",
@@ -286,6 +288,30 @@ class _Session:
         await self.interviewer_turn()
         if clock.phase == "time_up":
             await self.end("time")
+
+    def _set_problem(self, generated) -> None:
+        """Validated generated problem, or a curated one; split into public/private views."""
+        used = {
+            (p or {}).get("id")
+            for p in self.db.scalars(
+                select(Interview.problem).where(
+                    Interview.user_id == self.iv.user_id, Interview.id != self.iv.id
+                )
+            )
+        }
+        problem, fallback_reason = choose_problem(
+            generated,
+            difficulty=self.iv.difficulty,
+            interview_id=self.iv.id,
+            used_ids={u for u in used if u},
+        )
+        plan = dict(self.iv.plan or {})
+        plan["coding_problem"] = interviewer_view(problem)
+        plan[PRIVATE_PROBLEM_KEY] = problem.model_dump()
+        if fallback_reason:
+            plan["coding_problem_fallback"] = fallback_reason
+        self.iv.plan = plan
+        self.iv.problem = public_view(problem)
 
     def _code_update(
         self, code: object, turns: list[InterviewTurn]

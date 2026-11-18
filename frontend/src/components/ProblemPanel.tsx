@@ -4,6 +4,17 @@ import { LANGUAGES } from './codeLanguages'
 
 const CodeEditor = lazy(() => import('./CodeEditor'))
 
+/** Render `backtick` spans as inline code (statements use them for names and values). */
+function withInlineCode(text: string) {
+  return text.split(/(`[^`]+`)/g).map((part, i) =>
+    part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
+      <code key={i}>{part.slice(1, -1)}</code>
+    ) : (
+      part
+    ),
+  )
+}
+
 /** Problem statement + shared editor shown during coding interviews. */
 export function ProblemPanel({
   problem,
@@ -31,11 +42,16 @@ export function ProblemPanel({
       {problem ? (
         <details className="card problem" open>
           <summary>
-            <strong>{problem.title}</strong>
+            <strong>{problem.title}</strong>{' '}
+            {problem.source && (
+              <span className="pill small">
+                {problem.source === 'bank' ? 'Classic problem' : 'Tailored to this job'}
+              </span>
+            )}
           </summary>
           <div className="stack-sm">
             {problem.statement.split(/\n{2,}/).map((p, i) => (
-              <p key={i}>{p}</p>
+              <p key={i}>{withInlineCode(p)}</p>
             ))}
             {problem.examples.map((ex, i) => (
               <div key={i} className="example">

@@ -15,6 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from jobprep.coding.problems import GeneratedProblem, problem_prompt_spec
 from jobprep.db.models import Interview, InterviewTurn
 from jobprep.llm import ChatMessage, ChatRequest, JsonResult, LLMProvider, SystemPart
 from jobprep.llm.routing import TaskModel
@@ -26,6 +27,8 @@ LENGTHS = (15, 30, 45, 60)
 
 JOIN_NOTE = "[App: The candidate has joined the call. 0 of {minutes} minutes used. Begin.]"
 CODE_LANGUAGES = ("python", "javascript", "typescript", "java", "cpp", "go")
+# Key in Interview.plan holding the full problem (incl. hidden tests); never sent to a model.
+PRIVATE_PROBLEM_KEY = "problem_private"
 MAX_CODE_CHARS = 20_000
 
 
@@ -39,35 +42,13 @@ class PlanSection(BaseModel):
     question_ideas: list[str] = Field(description="Starting points, not a script")
 
 
-class Example(BaseModel):
-    input: str
-    output: str
-    explanation: str = ""
-
-
-class CodingProblem(BaseModel):
-    title: str
-    statement: str = Field(description="Shown to the candidate; plain text, 2-6 short paragraphs")
-    examples: list[Example]
-    constraints: list[str]
-    hints: list[str] = Field(
-        description="PRIVATE progressive hints for the interviewer, mild first"
-    )
-    expected_approach: str = Field(description="PRIVATE: good solution and its time/space cost")
-
-
 class InterviewPlan(BaseModel):
     interviewer_first_name: str
     focus_competencies: list[str]
     sections: list[PlanSection]
-    coding_problem: CodingProblem | None = Field(
+    coding_problem: GeneratedProblem | None = Field(
         default=None, description="Required when the session includes coding, otherwise null"
     )
-
-
-def public_problem(p: CodingProblem) -> dict:
-    """The part of the problem the candidate sees (no hints or expected approach)."""
-    return p.model_dump(include={"title", "statement", "examples", "constraints"})
 
 
 def has_coding(iv: Interview) -> bool:
@@ -108,7 +89,9 @@ problem that fits the role and difficulty (easy ~ LeetCode easy, hard ~ LeetCode
 in the time given, language-agnostic, with 2-3 worked examples, clear constraints, progressive \
 private hints and the expected approach. Prefer problems that resemble real work for this job \
 (e.g. parsing logs, rate limiting, merging intervals of bookings) over pure puzzles. When the \
-session has no coding, set `coding_problem` to null."""
+session has no coding, set `coding_problem` to null.
+
+""" + problem_prompt_spec()
 
 
 def session_block(iv: Interview) -> str:
@@ -129,7 +112,9 @@ def session_block(iv: Interview) -> str:
 
 def build_system(iv: Interview, persona_md: str | None, resume: str) -> list[SystemPart]:
     base, _ = load_base()
-    plan = json.dumps(iv.plan, indent=1, sort_keys=True) if iv.plan else "(no plan)"
+    # The full problem (hidden tests) stays out of the interviewer's prompt.
+    visible_plan = {k: v for k, v in (iv.plan or {}).items() if k != PRIVATE_PROBLEM_KEY}
+    plan = json.dumps(visible_plan, indent=1, sort_keys=True) if iv.plan else "(no plan)"
     return [
         SystemPart(text=base),
         SystemPart(text="# Job-specific notes\n\n" + (persona_md or "(none: general SWE role)")),

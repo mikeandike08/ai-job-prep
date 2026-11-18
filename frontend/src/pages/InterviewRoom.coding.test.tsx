@@ -30,8 +30,18 @@ class FakeSocket {
   }
 }
 
+const STARTERS = {
+  python: 'def merge(intervals: list[list[int]]) -> list[list[int]]:\n    pass\n',
+  javascript: 'function merge(intervals) {\n\n}\n',
+  typescript: 'function merge(intervals: number[][]): number[][] {\n\n}\n',
+  java: 'class Solution {}\n',
+  cpp: 'class Solution {};\n',
+  go: 'func merge(intervals [][]int) [][]int {\n\n}\n',
+}
 const PROBLEM = {
   title: 'Merge intervals',
+  source: 'bank',
+  starters: STARTERS,
   statement: 'Merge overlapping intervals.\n\nReturn them sorted.',
   examples: [{ input: '[[1,3],[2,4]]', output: '[[1,4]]', explanation: 'They overlap.' }],
   constraints: ['n <= 10^5'],
@@ -67,11 +77,13 @@ describe('InterviewRoom (coding)', () => {
     expect(screen.getByText('Merge intervals')).toBeInTheDocument()
     expect(screen.getByText('Return them sorted.')).toBeInTheDocument()
     const editor = await screen.findByLabelText('Code editor')
-    expect((editor as HTMLTextAreaElement).value).toMatch(/^# Write your solution here/)
+    expect((editor as HTMLTextAreaElement).value).toBe(STARTERS.python)
+    expect(screen.getByText('Classic problem')).toBeInTheDocument()
+    expect(screen.getByText('Interviewer is up to date')).toBeInTheDocument() // stub isn't "changes"
 
-    // Switching language swaps the untouched starter comment.
+    // Switching language swaps the untouched stub.
     await userEvent.selectOptions(screen.getByLabelText('Language'), 'go')
-    expect((editor as HTMLTextAreaElement).value).toMatch(/^\/\/ Write your solution here/)
+    expect((editor as HTMLTextAreaElement).value).toBe(STARTERS.go)
 
     await userEvent.clear(editor)
     await userEvent.type(editor, 'func merge() {{}')
