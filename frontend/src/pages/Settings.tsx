@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { type ApiKeyStatus, type Task, type TaskModels, api } from '../api/client'
 import { AiModeSection } from './AiModeSection'
+import { DataSection } from './DataSection'
 import { VoiceSection } from './VoiceSection'
 
 const TASK_LABELS: Record<Task, string> = {
@@ -27,6 +28,7 @@ export function Settings() {
       <ApiKeySection />
       <VoiceSection />
       <ModelsSection key={version} />
+      <DataSection />
     </div>
   )
 }
