@@ -7,7 +7,7 @@ Status legend: ❓ open · ✅ answered (the answer is moved into the relevant n
 ## Open
 - ✅ **Team-plan credits:** **No.** The Team plan is provided to the owner, who doesn't own it and can't get an API key from it. → [[Cost and Free Model Options]] § Owner's situation
 - ✅ **Development model access:** free mode moved into **M1** (#26, #27). **M0 still builds with Claude**, and the owner will get their own access. ⚠️ A Claude *subscription* (Pro) doesn't include API access, so it needs a Console account with prepaid credits (or Max, which includes $100/month). → [[Cost and Free Model Options]]
-- ❓ **Docker optional:** the backend would run Kokoro and Whisper as native processes, with Docker as an alternative. OK? → [[ADR-003 App Shell]]
+- ✅ **Docker optional:** yes. The services run natively → [[ADR-007 Local Voice Services]]
 
 ## Answered 2026-11-17
 1. ✅ API key, not subscription login. → [[ADR-002 Claude Auth Model]]

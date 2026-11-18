@@ -39,6 +39,13 @@ function mockBackend(onPut: (body: { api_key: string }) => Promise<Response>) {
     if (url.endsWith('/api/settings/models')) return json(MODELS)
     if (url.endsWith('/api/local/status')) return json(LOCAL)
     if (url.endsWith('/api/local/preset')) return json(MODELS)
+    if (url.endsWith('/api/voice/status'))
+      return json({
+        tts_installed: false, tts_running: false, tts_managed: true, tts_detail: '',
+        stt_downloaded: false, stt_model: 'small.en',
+      })
+    if (url.endsWith('/api/settings/voice'))
+      return json({ voice: 'af_heart', speech_speed: 1, stt_mode: 'auto', record_audio_default: false })
     return json({}, 404)
   })
 }

@@ -25,6 +25,8 @@ export function NewInterview() {
   const [minutes, setMinutes] = useState(30)
   const [difficulty, setDifficulty] = useState<Difficulty>('medium')
   const [hasResume, setHasResume] = useState(true)
+  const [record, setRecord] = useState(false)
+  const [voiceReady, setVoiceReady] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,6 +36,11 @@ export function NewInterview() {
       if (js.length) setJobId(js[0].id)
     }, () => {})
     api.activeResume().then((r) => setHasResume(!!r), () => {})
+    api.voiceStatus().then(
+      (s) => setVoiceReady(s.tts_installed && s.stt_downloaded),
+      () => {},
+    )
+    api.voiceSettings().then((v) => setRecord(v.record_audio_default), () => {})
   }, [])
 
   const selected = jobs.find((j) => j.id === jobId)
@@ -58,6 +65,7 @@ export function NewInterview() {
         type,
         difficulty,
         planned_minutes: minutes,
+        record_audio: voiceReady && record,
       })
       navigate(`/interviews/${iv.id}`)
     } catch (err) {
@@ -182,6 +190,12 @@ export function NewInterview() {
             </select>
           </div>
         </div>
+        {voiceReady && (
+          <label className="row center small">
+            <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />
+            Save recordings of my spoken answers (kept on this computer only)
+          </label>
+        )}
       </section>
 
       {error && (

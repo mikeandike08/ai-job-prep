@@ -6,7 +6,9 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "anthropic>=2.10.0",
+    "av<16",
     "fastapi>=0.163.2",
+    "faster-whisper>=1.2.1",
     "httpx>=0.28.1",
     "keyring>=25.7.0",
     "platformdirs>=4.14.7",

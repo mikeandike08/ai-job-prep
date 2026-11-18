@@ -1,6 +1,15 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { type Clock, type Interview, type Turn, interviewSocketUrl } from '../api/client'
+import {
+  type Clock,
+  type Interview,
+  type Turn,
+  type VoiceSettings,
+  api,
+  interviewSocketUrl,
+} from '../api/client'
+import { useRecorder } from '../voice/useRecorder'
+import { useSpeechQueue } from '../voice/useSpeechQueue'
 
 type ServerMsg =
   | { type: 'history'; interview: Interview; turns: Turn[]; clock: Clock | null }
@@ -26,6 +35,69 @@ export function InterviewRoom() {
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
 
+  // Voice
+  const [voiceReady, setVoiceReady] = useState(false)
+  const [voiceOn, setVoiceOn] = useState(false)
+  const [captions, setCaptions] = useState(true)
+  const [typing, setTyping] = useState(false)
+  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings | null>(null)
+  const [transcribing, setTranscribing] = useState(false)
+  const speech = useSpeechQueue(voiceOn, (m) => setError(m))
+  const voiceOnRef = useRef(voiceOn)
+  const enqueueRef = useRef(speech.enqueue)
+  useEffect(() => {
+    voiceOnRef.current = voiceOn
+    enqueueRef.current = speech.enqueue
+  }, [voiceOn, speech.enqueue])
+
+  useEffect(() => {
+    api.voiceStatus().then(
+      (s) => {
+        const ready = s.tts_installed && s.stt_downloaded
+        setVoiceReady(ready)
+        setVoiceOn(ready)
+        if (ready && !s.tts_running) void api.startVoice().catch(() => {})
+      },
+      () => {},
+    )
+    api.voiceSettings().then(setVoiceSettings, () => {})
+  }, [])
+
+  const send = useCallback((payload: object) => {
+    ws.current?.send(JSON.stringify(payload))
+  }, [])
+
+  const sendAnswer = useCallback(
+    (text: string, audioRef: string | null = null) => {
+      setError(null)
+      setTurns((t) => [
+        ...t,
+        { seq: t.length, speaker: 'candidate', text, created_at: new Date().toISOString() },
+      ])
+      setPhase('interviewer')
+      send({ type: 'answer', text, audio_ref: audioRef })
+    },
+    [send],
+  )
+
+  const onAudio = useCallback(
+    async (blob: Blob) => {
+      setTranscribing(true)
+      try {
+        const { text, audio_ref } = await api.transcribe(id, blob)
+        if (text.trim()) sendAnswer(text.trim(), audio_ref)
+        else setError("I didn't catch that. Try again, or type your answer.")
+      } catch (e) {
+        setError((e as Error).message)
+      } finally {
+        setTranscribing(false)
+      }
+    },
+    [id, sendAnswer],
+  )
+
+  const mic = useRecorder(voiceSettings?.stt_mode ?? 'auto', onAudio)
+
   useEffect(() => {
     const socket = new WebSocket(interviewSocketUrl(id))
     ws.current = socket
@@ -39,8 +111,13 @@ export function InterviewRoom() {
           const done = ['completed', 'abandoned'].includes(msg.interview.status)
           const last = msg.turns.at(-1)
           setPhase(
-            done ? 'ended' : msg.turns.length === 0 ? 'ready' : last?.speaker === 'interviewer'
-              ? 'candidate' : 'interviewer',
+            done
+              ? 'ended'
+              : msg.turns.length === 0
+                ? 'ready'
+                : last?.speaker === 'interviewer'
+                  ? 'candidate'
+                  : 'interviewer',
           )
           break
         }
@@ -51,6 +128,9 @@ export function InterviewRoom() {
         case 'delta':
           setStatus(null)
           setStreaming((s) => s + msg.text)
+          break
+        case 'sentence':
+          if (voiceOnRef.current) enqueueRef.current(msg.text)
           break
         case 'turn':
           setTurns((t) => [...t, msg.turn])
@@ -78,9 +158,26 @@ export function InterviewRoom() {
     bottom.current?.scrollIntoView?.({ block: 'end' })
   }, [turns, streaming])
 
-  function send(payload: object) {
-    ws.current?.send(JSON.stringify(payload))
-  }
+  // Auto mode: start listening once the interviewer has finished speaking.
+  const canAnswer = phase === 'candidate' && !speech.speaking && !transcribing
+  useEffect(() => {
+    if (
+      voiceOn &&
+      !typing &&
+      canAnswer &&
+      voiceSettings?.stt_mode === 'auto' &&
+      mic.state === 'idle'
+    ) {
+      void mic.start()
+    }
+  }, [voiceOn, typing, canAnswer, voiceSettings?.stt_mode, mic])
+
+  useEffect(() => {
+    if (phase === 'ended' || phase === 'closed') {
+      mic.cancel()
+      speech.stop()
+    }
+  }, [phase, mic, speech])
 
   function start() {
     setError(null)
@@ -92,14 +189,9 @@ export function InterviewRoom() {
     e?.preventDefault()
     const text = draft.trim()
     if (!text || phase !== 'candidate') return
-    setError(null)
-    setTurns((t) => [
-      ...t,
-      { seq: t.length, speaker: 'candidate', text, created_at: new Date().toISOString() },
-    ])
     setDraft('')
-    setPhase('interviewer')
-    send({ type: 'answer', text })
+    mic.cancel()
+    sendAnswer(text)
   }
 
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -110,12 +202,27 @@ export function InterviewRoom() {
   }
 
   function end() {
-    if (window.confirm('End the interview now?')) send({ type: 'end' })
+    if (window.confirm('End the interview now?')) {
+      mic.cancel()
+      speech.stop()
+      send({ type: 'end' })
+    }
+  }
+
+  function toggleVoice() {
+    if (voiceOn) {
+      mic.cancel()
+      speech.stop()
+    }
+    setVoiceOn((v) => !v)
   }
 
   const title = interview
     ? [interview.role_title, interview.company].filter(Boolean).join(' at ') || 'Mock interview'
     : 'Mock interview'
+  const live = phase === 'candidate' || phase === 'interviewer'
+  const showText = !voiceOn || captions
+  const voiceAnswering = voiceOn && !typing
 
   return (
     <div className="room">
@@ -125,6 +232,7 @@ export function InterviewRoom() {
           {interview && (
             <p className="muted small">
               {interview.type} · {interview.difficulty} · {interview.planned_minutes} min
+              {interview.record_audio && ' · recording your answers'}
             </p>
           )}
         </div>
@@ -134,7 +242,24 @@ export function InterviewRoom() {
               {clock.used_min} / {clock.planned_min} min
             </span>
           )}
-          {(phase === 'candidate' || phase === 'interviewer') && (
+          {voiceReady && phase !== 'ended' && (
+            <>
+              <button type="button" className="secondary" onClick={toggleVoice} aria-pressed={voiceOn}>
+                {voiceOn ? 'Voice on' : 'Voice off'}
+              </button>
+              {voiceOn && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setCaptions((c) => !c)}
+                  aria-pressed={captions}
+                >
+                  Captions {captions ? 'on' : 'off'}
+                </button>
+              )}
+            </>
+          )}
+          {live && (
             <button type="button" className="secondary" onClick={end}>
               End interview
             </button>
@@ -143,13 +268,20 @@ export function InterviewRoom() {
       </header>
 
       <div className="transcript" aria-live="polite">
-        {turns.map((t) => (
-          <div key={`${t.seq}-${t.speaker}`} className={`bubble ${t.speaker}`}>
-            <span className="who">{t.speaker === 'interviewer' ? 'Interviewer' : 'You'}</span>
-            <p>{t.text}</p>
-          </div>
-        ))}
-        {streaming && (
+        {turns.map((t) =>
+          t.speaker === 'interviewer' && !showText ? (
+            <div key={`${t.seq}-${t.speaker}`} className="bubble interviewer muted">
+              <span className="who">Interviewer</span>
+              <p>🔊 (spoken)</p>
+            </div>
+          ) : (
+            <div key={`${t.seq}-${t.speaker}`} className={`bubble ${t.speaker}`}>
+              <span className="who">{t.speaker === 'interviewer' ? 'Interviewer' : 'You'}</span>
+              <p>{t.text}</p>
+            </div>
+          ),
+        )}
+        {streaming && showText && (
           <div className="bubble interviewer">
             <span className="who">Interviewer</span>
             <p>{streaming}</p>
@@ -159,6 +291,7 @@ export function InterviewRoom() {
         {phase === 'interviewer' && !streaming && !status && (
           <p className="muted small">Interviewer is thinking…</p>
         )}
+        {speech.speaking && <p className="muted small">Interviewer is speaking…</p>}
         <div ref={bottom} />
       </div>
 
@@ -178,7 +311,10 @@ export function InterviewRoom() {
         <div className="card stack">
           <p>
             When you're ready, start the interview. Answer as you would out loud: specific, in
-            your own words. Voice mode is coming soon; for now, type your answers.
+            your own words.{' '}
+            {voiceReady
+              ? 'The interviewer will speak, and your microphone will listen for your answer.'
+              : 'Voice isn’t set up yet (Settings → Voice), so you’ll type your answers.'}
           </p>
           <div>
             <button type="button" onClick={start}>
@@ -187,7 +323,50 @@ export function InterviewRoom() {
           </div>
         </div>
       )}
-      {(phase === 'candidate' || phase === 'interviewer') && (
+
+      {live && voiceAnswering && (
+        <div className="voice-bar card row center" data-testid="voice-bar">
+          {mic.state === 'denied' ? (
+            <p className="error-text">
+              Microphone access was blocked. Allow it in your browser, or{' '}
+              <button type="button" className="link" onClick={() => setTyping(true)}>
+                type instead
+              </button>
+              .
+            </p>
+          ) : mic.state === 'requesting' ? (
+            <p className="muted">
+              Waiting for microphone permission… Allow it in your browser to answer by voice.
+            </p>
+          ) : transcribing ? (
+            <p className="muted">Transcribing your answer…</p>
+          ) : mic.state === 'idle' ? (
+            <>
+              <button type="button" onClick={() => void mic.start()} disabled={!canAnswer}>
+                Start answering
+              </button>
+              <span className="muted small">
+                {phase === 'interviewer' || speech.speaking ? 'Wait for the question…' : ''}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="mic-level" aria-hidden>
+                <span style={{ transform: `scaleX(${mic.level})` }} />
+              </span>
+              <span className="small">{mic.state === 'listening' ? 'Listening…' : 'Recording…'}</span>
+              <button type="button" onClick={mic.stop}>
+                I'm done
+              </button>
+            </>
+          )}
+          <button type="button" className="link small" onClick={() => setTyping(true)}>
+            Type instead
+          </button>
+        </div>
+      )}
+
+      {live && !voiceAnswering && (
         <form className="composer" onSubmit={submit}>
           <label htmlFor="answer" className="visually-hidden">
             Your answer
@@ -201,11 +380,19 @@ export function InterviewRoom() {
             placeholder={phase === 'candidate' ? 'Type your answer… (Enter to send)' : ''}
             disabled={phase !== 'candidate'}
           />
-          <button type="submit" disabled={phase !== 'candidate' || !draft.trim()}>
-            Send
-          </button>
+          <div className="stack-sm">
+            <button type="submit" disabled={phase !== 'candidate' || !draft.trim()}>
+              Send
+            </button>
+            {voiceOn && typing && (
+              <button type="button" className="link small" onClick={() => setTyping(false)}>
+                Use voice
+              </button>
+            )}
+          </div>
         </form>
       )}
+
       {phase === 'ended' && (
         <div className="card stack">
           <h2>Interview complete</h2>

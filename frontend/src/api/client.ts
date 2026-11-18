@@ -111,6 +111,7 @@ export interface InterviewIn {
   type: InterviewType
   difficulty: Difficulty
   planned_minutes: number
+  record_audio?: boolean
 }
 
 export type Preset = 'best' | 'hybrid' | 'free'
@@ -178,6 +179,27 @@ export interface ProgressPoint {
   partial: boolean
 }
 
+export interface VoiceStatus {
+  tts_installed: boolean
+  tts_running: boolean
+  tts_managed: boolean
+  tts_detail: string
+  stt_downloaded: boolean
+  stt_model: string
+}
+
+export interface VoiceSettings {
+  voice: string
+  speech_speed: number
+  stt_mode: 'auto' | 'push_to_talk'
+  record_audio_default: boolean
+}
+
+export interface VoiceOption {
+  id: string
+  grade: string | null
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -243,6 +265,21 @@ export const api = {
       method: 'POST',
     }),
   progress: () => request<ProgressPoint[]>('/api/progress'),
+  voiceStatus: () => request<VoiceStatus>('/api/voice/status'),
+  startVoice: () => request<VoiceStatus>('/api/voice/start', { method: 'POST' }),
+  voices: () => request<VoiceOption[]>('/api/voice/voices'),
+  voiceSettings: () => request<VoiceSettings>('/api/settings/voice'),
+  setVoiceSettings: (v: VoiceSettings) =>
+    request<VoiceSettings>('/api/settings/voice', { method: 'PUT', body: JSON.stringify(v) }),
+  transcribe: (interviewId: string, audio: Blob) => {
+    const body = new FormData()
+    const ext = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm'
+    body.append('file', audio, `answer.${ext}`)
+    return request<{ text: string; audio_ref: string | null }>(
+      `/api/interviews/${interviewId}/transcribe`,
+      { method: 'POST', body },
+    )
+  },
   localStatus: () => request<LocalStatus>('/api/local/status'),
   setPreset: (preset: Preset, localModel?: string) =>
     request<TaskModels>('/api/local/preset', {
@@ -259,6 +296,53 @@ export const api = {
 export function interviewSocketUrl(id: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${window.location.host}/api/interviews/${id}/ws`
+}
+
+/** Fetch synthesized speech for one sentence as an mp3 blob. */
+export async function speak(text: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch('/api/voice/speak', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal,
+  })
+  if (!res.ok) {
+    let message = 'The voice service couldn’t speak.'
+    try {
+      const b = await res.json()
+      if (typeof b.detail === 'string') message = b.detail
+    } catch {
+      // keep generic message
+    }
+    throw new ApiError(res.status, message)
+  }
+  return res.blob()
+}
+
+/** Stream NDJSON progress lines from a POST endpoint. */
+export async function streamProgress(
+  path: string,
+  onLine: (p: { status?: string; error?: string }) => void,
+) {
+  const res = await fetch(path, { method: 'POST' })
+  if (!res.ok || !res.body) throw new ApiError(res.status, 'Request failed to start.')
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    let nl
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      const p = JSON.parse(line) as { status?: string; error?: string }
+      if (p.error) throw new ApiError(500, p.error)
+      onLine(p)
+    }
+  }
 }
 
 /** Download a local model, reporting Ollama's progress lines as they arrive. */
