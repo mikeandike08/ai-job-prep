@@ -21,7 +21,7 @@ interviews       id, user_id, job_id, resume_id, persona_id,
                  difficulty (easy|medium|hard),
                  planned_minutes (15|30|45|60),
                  status (setup|live|completed|abandoned),
-                 record_audio BOOL,
+                 record_audio BOOL, plan JSON,
                  started_at, ended_at, provider, model, cost_usd
 interview_turns  id, interview_id, seq, speaker (interviewer|candidate),
                  text, audio_path NULL, created_at
@@ -31,7 +31,7 @@ reports          id, interview_id, rubric_version, overall_score,
                  improvements JSON, summary_md TEXT,
                  provider, model, partial BOOL, created_at
 llm_usage        id, interview_id NULL, task, provider, model,
-                 input_tokens, output_tokens, cache_read_tokens,
+                 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
                  web_searches, cost_usd, created_at
 settings         user_id, voice, speech_speed, stt_mode, record_audio_default,
                  task_models JSON,   -- per-task provider/model, see [[ADR-006 LLM Provider Layer]]
@@ -41,4 +41,5 @@ settings         user_id, voice, speech_speed, stt_mode, record_audio_default,
 - **No API key in the database.** It lives in the OS keychain (macOS Keychain or Windows Credential Manager through `keyring`). → [[ADR-002 Claude Auth Model]]
 - `rubric_version`, `provider` and `model` on reports let progress charts flag scores that aren't comparable. → [[Scoring and Reports]]
 - **Audio recordings are opt-in per interview** (owner, 2026-11-17). The default comes from settings, and files are stored next to the DB in `recordings/`. Deleting an interview deletes its audio.
+- **Implemented in M0:** `backend/src/jobprep/db/models.py`, with migration `0001_initial_schema`. The settings table also has `task_models` overrides; defaults are in `jobprep/llm/routing.py`.
 - `llm_usage` makes "cost per interview" and Team-credit tracking possible.

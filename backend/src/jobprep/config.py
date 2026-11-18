@@ -1,0 +1,60 @@
+"""App configuration and per-OS data paths (vault: Decisions/ADR-005 SQLite.md)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from platformdirs import user_data_path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+APP_NAME = "AIJobPrep"
+
+
+def default_data_dir() -> Path:
+    # macOS: ~/Library/Application Support/AIJobPrep
+    # Windows: %APPDATA%\AIJobPrep (roaming)
+    return user_data_path(APP_NAME, appauthor=False, roaming=True)
+
+
+class Settings(BaseSettings):
+    """Process-level settings. User preferences live in the `settings` table instead."""
+
+    model_config = SettingsConfigDict(env_prefix="JOBPREP_", env_file=".env", extra="ignore")
+
+    data_dir: Path = default_data_dir()
+    host: str = "127.0.0.1"
+    port: int = 8000
+    # Frontend dev server origin(s) allowed by CORS.
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Keychain service name; tests override it so they never touch the real key.
+    keyring_service: str = "ai-job-prep"
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "jobprep.db"
+
+    @property
+    def database_url(self) -> str:
+        return f"sqlite:///{self.db_path.as_posix()}"
+
+    @property
+    def personas_dir(self) -> Path:
+        return self.data_dir / "personas"
+
+    @property
+    def recordings_dir(self) -> Path:
+        return self.data_dir / "recordings"
+
+    @property
+    def resumes_dir(self) -> Path:
+        return self.data_dir / "resumes"
+
+    def ensure_dirs(self) -> None:
+        for d in (self.data_dir, self.personas_dir, self.recordings_dir, self.resumes_dir):
+            d.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -4,6 +4,16 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (M0 built)
+- Owner said: build as needed, commit/push/PR freely, ask for review before merging.
+- PR #34: vault docs. M0 PR (stacked on #34): FastAPI backend (config + per-OS data dir, SQLite + Alembic initial schema, LLM provider layer with `AnthropicProvider` + `FakeProvider` + per-task routing, keychain API-key settings), React/Vite frontend (Home + Settings), CI on macOS + Windows.
+- Choices made while building:
+  - Every Claude call opts into **server-side refusal fallbacks** (`fallbacks: "default"`).
+  - Default model is `claude-opus-5-5` for all tasks. Effort: interviewer `low`, plan/resume `medium`, persona/grading `high`. All of these can be changed in Settings.
+  - Prompt caching: a breakpoint on the last stable system part, plus automatic caching for the conversation.
+  - Web search cost per search in `pricing.py` is a placeholder and still needs checking.
+- Verified: 24 backend tests and 3 frontend tests pass. A manual run showed a fake key being rejected by the real Anthropic API, and a model change being saved.
+
 ## 2026-11-17 (free mode moved up)
 - Owner decided: move free mode into M1, keep M0 on Claude, and get their own Claude access. On GitHub, #26 and #27 moved to M1, the old M4 milestone was removed, and M5 was renamed **M4: Polish & desktop**.
 
