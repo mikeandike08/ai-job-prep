@@ -231,3 +231,14 @@ def test_factory_requires_key_and_supports_overrides():
     f.register("anthropic", fake)
     provider, tm = f.for_task("interviewer_turn", None)
     assert provider is fake and tm.effort == "low"
+
+
+async def test_demo_provider_covers_every_schema():
+    from jobprep.llm.demo_provider import DemoProvider
+    from jobprep.services.interviews import InterviewPlan
+    from jobprep.services.resumes import ResumeProfile
+
+    demo = DemoProvider()
+    assert isinstance(demo, LLMProvider)
+    assert (await demo.complete_json(REQ, ResumeProfile)).value.seniority == "mid"
+    assert (await demo.complete_json(REQ, InterviewPlan)).value.sections

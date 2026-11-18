@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jobprep.config import Settings
-from jobprep.llm.types import HealthStatus
+from jobprep.llm.fake_provider import FakeProvider
+from jobprep.llm.types import Capabilities, HealthStatus
 from jobprep.main import create_app
 from jobprep.secrets import MemoryStore
 
@@ -30,7 +31,19 @@ def secrets() -> MemoryStore:
 
 
 @pytest.fixture
-def client(settings, secrets) -> Iterator[TestClient]:
-    app = create_app(settings, secrets=secrets, key_validator=fake_validator)
+def app(settings, secrets):
+    return create_app(settings, secrets=secrets, key_validator=fake_validator)
+
+
+@pytest.fixture
+def client(app) -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture
+def fake(app) -> FakeProvider:
+    """A FakeProvider standing in for Claude on every task."""
+    provider = FakeProvider(capabilities=Capabilities(web_search=True, structured_output=True))
+    app.state.providers.register("anthropic", provider)
+    return provider

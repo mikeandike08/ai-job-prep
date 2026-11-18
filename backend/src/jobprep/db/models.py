@@ -90,6 +90,9 @@ class InterviewTurn(IdMixin, Base):
     seq: Mapped[int] = mapped_column(Integer)
     speaker: Mapped[str] = mapped_column(String(16))  # interviewer | candidate
     text: Mapped[str] = mapped_column(Text)
+    # Bracketed clock note sent ahead of a candidate turn; stored so history replays
+    # byte-identically (prompt caching). Never shown to the user.
+    app_note: Mapped[str | None] = mapped_column(String(500))
     audio_path: Mapped[str | None] = mapped_column(String(1024))
     created_at: Mapped[datetime] = _created()
 

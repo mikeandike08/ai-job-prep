@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -14,9 +14,11 @@ class Health(BaseModel):
     status: str
     version: str
     database: str
+    demo_llm: bool = False
 
 
 @router.get("/api/health")
-def health(db: DbSession) -> Health:
+def health(request: Request, db: DbSession) -> Health:
     db.execute(text("SELECT 1"))
-    return Health(status="ok", version=__version__, database="ok")
+    demo = request.app.state.settings.demo_llm
+    return Health(status="ok", version=__version__, database="ok", demo_llm=demo)

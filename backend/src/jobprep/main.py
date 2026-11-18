@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from jobprep import __version__
-from jobprep.api import health
+from jobprep.api import health, interviews, jobs, resumes
 from jobprep.api import settings as settings_api
 from jobprep.config import Settings, get_settings
 from jobprep.db.base import Database
@@ -55,6 +55,11 @@ def create_app(
     app.state.settings = settings
     app.state.secrets = secrets
     app.state.providers = ProviderFactory(secrets)
+    if settings.demo_llm:
+        from jobprep.llm.demo_provider import DemoProvider
+
+        log.warning("JOBPREP_DEMO_LLM is on: all LLM tasks return canned demo output")
+        app.state.providers.register("anthropic", DemoProvider())
     app.state.key_validator = key_validator or validate_anthropic_key
 
     app.add_middleware(
@@ -71,6 +76,9 @@ def create_app(
 
     app.include_router(health.router)
     app.include_router(settings_api.router)
+    app.include_router(resumes.router)
+    app.include_router(jobs.router)
+    app.include_router(interviews.router)
     return app
 
 

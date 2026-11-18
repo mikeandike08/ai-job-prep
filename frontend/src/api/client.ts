@@ -21,11 +21,94 @@ export interface Health {
   status: string
   version: string
   database: string
+  demo_llm: boolean
 }
 
 export interface ApiKeyStatus {
   configured: boolean
   masked: string | null
+}
+
+export interface Resume {
+  id: string
+  file_name: string
+  parsed_profile: ResumeProfile | null
+  created_at: string
+}
+
+export interface ResumeProfile {
+  name: string
+  headline: string
+  seniority: string
+  skills: string[]
+  experience: { title: string; company: string; dates: string; highlights: string[] }[]
+  projects: { name: string; description: string }[]
+  education: { institution: string; degree: string; dates: string }[]
+}
+
+export interface Job {
+  id: string
+  company: string | null
+  role_title: string | null
+  description: string | null
+  created_at: string
+  has_persona: boolean
+}
+
+export interface JobIn {
+  company?: string
+  role_title?: string
+  description?: string
+}
+
+export interface Persona {
+  id: string
+  job_id: string
+  content_md: string
+  research_sources: string[]
+  provider: string
+  model: string
+  user_edited: boolean
+  created_at: string
+}
+
+export type InterviewType = 'behavioral' | 'technical' | 'both'
+export type Difficulty = 'easy' | 'medium' | 'hard'
+
+export interface Interview {
+  id: string
+  job_id: string | null
+  company: string | null
+  role_title: string | null
+  type: InterviewType
+  difficulty: Difficulty
+  planned_minutes: number
+  status: 'setup' | 'live' | 'completed' | 'abandoned'
+  record_audio: boolean
+  cost_usd: number
+  started_at: string | null
+  ended_at: string | null
+  created_at: string
+}
+
+export interface Turn {
+  seq: number
+  speaker: 'interviewer' | 'candidate'
+  text: string
+  created_at: string
+}
+
+export interface Clock {
+  used_min: number
+  planned_min: number
+  phase: 'normal' | 'wrap_up' | 'time_up'
+}
+
+export interface InterviewIn {
+  job_id: string
+  type: InterviewType
+  difficulty: Difficulty
+  planned_minutes: number
 }
 
 export class ApiError extends Error {
@@ -37,9 +120,10 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const isForm = init?.body instanceof FormData
   const res = await fetch(path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: isForm ? init?.headers : { 'Content-Type': 'application/json', ...init?.headers },
   })
   if (!res.ok) {
     let message = `Request failed (${res.status})`
@@ -64,9 +148,35 @@ export const api = {
     }),
   deleteApiKey: () => request<void>('/api/settings/api-key', { method: 'DELETE' }),
   taskModels: () => request<TaskModels>('/api/settings/models'),
+  activeResume: () => request<Resume | null>('/api/resumes/active'),
+  uploadResume: (file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return request<Resume>('/api/resumes', { method: 'POST', body })
+  },
+  jobs: () => request<Job[]>('/api/jobs'),
+  createJob: (job: JobIn) =>
+    request<Job>('/api/jobs', { method: 'POST', body: JSON.stringify(job) }),
+  job: (id: string) => request<Job>(`/api/jobs/${id}`),
+  persona: (jobId: string) => request<Persona | null>(`/api/jobs/${jobId}/persona`),
+  buildPersona: (jobId: string) =>
+    request<Persona>(`/api/jobs/${jobId}/persona`, { method: 'POST' }),
+  savePersona: (jobId: string, contentMd: string) =>
+    request<Persona>(`/api/jobs/${jobId}/persona`, {
+      method: 'PUT',
+      body: JSON.stringify({ content_md: contentMd }),
+    }),
+  interviews: () => request<Interview[]>('/api/interviews'),
+  createInterview: (body: InterviewIn) =>
+    request<Interview>('/api/interviews', { method: 'POST', body: JSON.stringify(body) }),
   setTaskModels: (models: Partial<TaskModels>) =>
     request<TaskModels>('/api/settings/models', {
       method: 'PUT',
       body: JSON.stringify(models),
     }),
+}
+
+export function interviewSocketUrl(id: string): string {
+  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
+  return `${proto}://${window.location.host}/api/interviews/${id}/ws`
 }

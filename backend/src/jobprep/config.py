@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     # Keychain service name; tests override it so they never touch the real key.
     keyring_service: str = "ai-job-prep"
+    # Dev only: answer every LLM task with canned output (no key, no model). See demo_provider.
+    demo_llm: bool = False
 
     @property
     def db_path(self) -> Path:
