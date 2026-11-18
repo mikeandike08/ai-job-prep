@@ -1,0 +1,82 @@
+"""FastAPI app factory and dev entry point."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from jobprep import __version__
+from jobprep.api import health
+from jobprep.api import settings as settings_api
+from jobprep.config import Settings, get_settings
+from jobprep.db.base import Database
+from jobprep.db.migrate import upgrade_to_head
+from jobprep.deps import KeyValidator, ensure_default_user
+from jobprep.llm.base import LLMError
+from jobprep.llm.routing import ProviderFactory
+from jobprep.llm.types import HealthStatus
+from jobprep.secrets import KeyringStore, SecretStore
+
+log = logging.getLogger("jobprep")
+
+
+async def validate_anthropic_key(key: str) -> HealthStatus:
+    from jobprep.llm.anthropic_provider import AnthropicProvider
+
+    return await AnthropicProvider(key).check_ready()
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    secrets: SecretStore | None = None,
+    key_validator: KeyValidator | None = None,
+) -> FastAPI:
+    settings = settings or get_settings()
+    secrets = secrets or KeyringStore(settings.keyring_service)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        settings.ensure_dirs()
+        upgrade_to_head(settings.database_url)
+        db = Database(settings.database_url)
+        ensure_default_user(db)
+        app.state.db = db
+        log.info("data dir: %s", settings.data_dir)
+        yield
+        db.dispose()
+
+    app = FastAPI(title="AI Job Prep", version=__version__, lifespan=lifespan)
+    app.state.settings = settings
+    app.state.secrets = secrets
+    app.state.providers = ProviderFactory(secrets)
+    app.state.key_validator = key_validator or validate_anthropic_key
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.exception_handler(LLMError)
+    async def _llm_error(_: Request, exc: LLMError) -> JSONResponse:
+        log.warning("LLM error: %s", exc)
+        return JSONResponse(status_code=502, content={"detail": exc.user_message})
+
+    app.include_router(health.router)
+    app.include_router(settings_api.router)
+    return app
+
+
+def run() -> None:
+    """`uv run jobprep`: start the dev server."""
+    import uvicorn
+
+    s = get_settings()
+    uvicorn.run("jobprep.main:create_app", factory=True, host=s.host, port=s.port, reload=True)
