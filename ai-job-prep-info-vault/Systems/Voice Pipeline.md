@@ -23,5 +23,18 @@ Interviewer replies are *spoken*, so `base_interviewer.md` must enforce: no mark
 ## User settings
 Voice choice, speaking speed, captions on/off, push-to-talk vs auto-detect, "type instead" mode.
 
+## As built (M3, 2026-11-18)
+- **TTS:** the backend's `KokoroService` (`jobprep/voice/kokoro.py`) installs Kokoro-FastAPI (pinned tag), starts it on demand on `127.0.0.1:8880`, health-checks it, and stops it when the backend exits. The browser gets sentences over the interview WebSocket and calls `POST /api/voice/speak` per sentence. It **prefetches the next sentence while the current one plays**, so there are no gaps.
+- **STT:** `WhisperTranscriber` (faster-whisper `small.en`, int8, in-process, worker thread). The browser records one answer with `MediaRecorder` (webm/opus) and posts it to `/api/interviews/{id}/transcribe`. The returned text is sent as the answer.
+- **End of turn:** **hands-free** mode starts listening after the interviewer finishes speaking. It stops after **2.2 s of silence**, but only once speech has been heard, because people pause to think. **Click-to-answer** mode uses a button plus "I'm done". A 4-minute cap applies. "Type instead" is available at any time.
+- **Vocabulary hint:** Whisper's `initial_prompt` is built from resume skills, then job-note terms, then common SWE terms, **capped at 25 terms**, because long hints measurably dilute the bias.
+- **Recordings:** opt-in per interview (default comes from settings). Stored in `<app data>/recordings/<interview>/`. The answer carries an `audio_ref`, which the server only accepts as a bare file name that exists in that interview's folder.
+- **Captions:** can be turned off, so you only hear the interviewer, which is closer to a real call.
+
+### Known gaps / to check
+- **Not tested with a real human voice.** This pane has no microphone access. Transcription was tested with Kokoro-generated speech: "p95 latency by 40%" came back perfect, but **"Redis" spoken by Kokoro came back as "Riddies"** whatever the hint, so judge real voices before tuning further. Options if it's a problem: let the user review the transcript before sending, fuzzy-correct against the term list, or use the `medium.en` model.
+- No barge-in yet (talking over the interviewer). That's in M4.
+- Windows is untested for voice. Kokoro there runs on CPU unless we add CUDA detection.
+
 ## Borrowed ideas
 VoiceMode (MIT) already does mic capture + whisper.cpp + webrtcvad/silero VAD + Kokoro. Study `voice_mode/` there before building ours. → [[TTS Repo Evaluation]]

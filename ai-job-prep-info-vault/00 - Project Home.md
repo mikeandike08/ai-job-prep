@@ -8,7 +8,7 @@ A mock-interview app for **software engineers**. The user uploads a resume, past
 Full detail: [[Requirements]]
 
 ## Status
-- **Phase:** M0–M2 built (text interview, personas, free mode, reports, progress). Next: M3 voice
+- **Phase:** M0–M3 built (text + voice interviews, personas, free mode, reports, progress). Next: M4 polish & desktop
 - **Last updated:** 2026-11-17
 - Running log: [[Log]]
 - Waiting on the owner: [[Open Questions]]
@@ -38,6 +38,7 @@ Full detail: [[Requirements]]
 - [[ADR-004 Speech to Text]] — STT is required; local Whisper
 - [[ADR-005 SQLite]] — SQLite now, Postgres-ready for accounts later
 - [[ADR-006 LLM Provider Layer]] — provider interface; Claude now, local Ollama "free mode" later
+- [[ADR-007 Local Voice Services]] — how Kokoro and Whisper are installed and run (native, pinned, localhost)
 
 ### Research
 - [[TTS Repo Evaluation]] — VoiceMode vs Kokoro-FastAPI vs AgentVibes

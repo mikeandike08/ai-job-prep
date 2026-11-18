@@ -4,6 +4,14 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (M3 built)
+- Voice end to end: Kokoro service manager, sentence-by-sentence speech with prefetching, Whisper transcription with a vocabulary hint, hands-free and click-to-answer modes, captions toggle, opt-in recordings, Settings → Voice (setup, voice picker with quality grades, speed, preview). See [[Voice Pipeline]] § As built.
+- In the browser: the interviewer's sentences were spoken via Kokoro. The owner typed an answer through "Type instead", and the reply was spoken. The browser pane blocks the microphone, which exposed a silent wait; fixed with a "waiting for microphone permission" state.
+
+## 2026-11-18 (voice services installed)
+- Owner approved installing Kokoro and Whisper and **deferred Ollama** (disk). Installed natively into the app-data folder. See [[ADR-007 Local Voice Services]] for gotchas and measurements.
+- Whisper now runs in-process via faster-whisper (ADR-004 amended).
+
 ## 2026-11-18 (M2 built)
 - PR #38 (free mode) merged. M2 covers the rubric v1 grader, reports, and the progress page. See [[Scoring and Reports]] § As built.
 - The chart follows the dataviz spec: one series, 2px line, ringed 8px dots, hairline grid, hover tooltip, table fallback. The series color is validated against both themes.

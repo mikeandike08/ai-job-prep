@@ -71,7 +71,11 @@ describe('InterviewRoom', () => {
 
     const box = screen.getByLabelText('Your answer')
     await userEvent.type(box, 'I build data pipelines.{Enter}')
-    expect(ws.sent.at(-1)).toEqual({ type: 'answer', text: 'I build data pipelines.' })
+    expect(ws.sent.at(-1)).toEqual({
+      type: 'answer',
+      text: 'I build data pipelines.',
+      audio_ref: null,
+    })
     expect(screen.getByText('I build data pipelines.')).toBeInTheDocument()
     expect(box).toBeDisabled()
 
@@ -91,5 +95,37 @@ describe('InterviewRoom', () => {
     expect(screen.getByLabelText('Your answer')).toBeEnabled()
     ws.emit({ type: 'error', message: 'Rate limited by the AI provider.' })
     expect(screen.getByRole('alert')).toHaveTextContent('Rate limited')
+  })
+
+  it('shows voice controls when voice is set up, with a type-instead fallback', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input)
+      const body = url.endsWith('/api/voice/status')
+        ? { tts_installed: true, tts_running: true, tts_managed: true, tts_detail: '',
+            stt_downloaded: true, stt_model: 'small.en' }
+        : url.endsWith('/api/settings/voice')
+          ? { voice: 'af_heart', speech_speed: 1, stt_mode: 'push_to_talk', record_audio_default: false }
+          : {}
+      return Promise.resolve(new Response(JSON.stringify(body)))
+    })
+    const ws = renderRoom()
+    ws.emit({
+      type: 'history',
+      interview: { ...IV, status: 'live' },
+      turns: [turn(0, 'interviewer', 'Why Kafka?')],
+      clock: null,
+    })
+    expect(await screen.findByTestId('voice-bar')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Voice on' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Start answering' })).toBeEnabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Captions on' }))
+    expect(screen.queryByText('Why Kafka?')).not.toBeInTheDocument()
+    expect(screen.getByText('🔊 (spoken)')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Type instead' }))
+    expect(screen.getByLabelText('Your answer')).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Use voice' }))
+    expect(screen.getByTestId('voice-bar')).toBeInTheDocument()
   })
 })

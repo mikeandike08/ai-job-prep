@@ -613,3 +613,41 @@ table.rubric thead th {
     min-width: 160px;
   }
 }
+
+/* ---- M3: voice ---- */
+.voice-bar {
+  position: sticky;
+  bottom: 0;
+  gap: 12px;
+}
+
+.mic-level {
+  width: 80px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--grid);
+  overflow: hidden;
+}
+
+.mic-level > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transform-origin: left;
+  transition: transform 80ms linear;
+}
+
+input[type='range'] {
+  accent-color: var(--accent);
+}
+
+/* Checkbox + text labels: keep the box beside the text, text wraps on its own. */
+label.row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+label.row > input[type='checkbox'] {
+  margin-top: 3px;
+  flex: none;
+}

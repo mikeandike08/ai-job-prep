@@ -32,6 +32,17 @@ class Settings(BaseSettings):
     # Dev only: answer every LLM task with canned output (no key, no model). See demo_provider.
     demo_llm: bool = False
     ollama_url: str = "http://127.0.0.1:11434"
+    # Use an already-running Kokoro (e.g. Docker) instead of the managed install.
+    kokoro_url: str | None = None
+    whisper_model: str = "small.en"
+
+    @property
+    def kokoro_dir(self) -> Path:
+        return self.data_dir / "services" / "kokoro-fastapi"
+
+    @property
+    def whisper_dir(self) -> Path:
+        return self.data_dir / "models" / "whisper"
 
     @property
     def db_path(self) -> Path:

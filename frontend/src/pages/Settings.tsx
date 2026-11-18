@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { type ApiKeyStatus, type Task, type TaskModels, api } from '../api/client'
 import { AiModeSection } from './AiModeSection'
+import { VoiceSection } from './VoiceSection'
 
 const TASK_LABELS: Record<Task, string> = {
   resume_parse: 'Resume parsing',
@@ -24,6 +25,7 @@ export function Settings() {
       <h1>Settings</h1>
       <AiModeSection onChange={() => setVersion((v) => v + 1)} />
       <ApiKeySection />
+      <VoiceSection />
       <ModelsSection key={version} />
     </div>
   )

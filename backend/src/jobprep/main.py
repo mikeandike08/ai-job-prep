@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from jobprep import __version__
-from jobprep.api import health, interviews, jobs, local_models, reports, resumes
+from jobprep.api import health, interviews, jobs, local_models, reports, resumes, voice
 from jobprep.api import settings as settings_api
 from jobprep.config import Settings, get_settings
 from jobprep.db.base import Database
@@ -21,6 +21,8 @@ from jobprep.llm.base import LLMError
 from jobprep.llm.routing import ProviderFactory
 from jobprep.llm.types import HealthStatus
 from jobprep.secrets import KeyringStore, SecretStore
+from jobprep.voice.kokoro import KokoroService
+from jobprep.voice.stt import WhisperTranscriber
 
 log = logging.getLogger("jobprep")
 
@@ -49,6 +51,7 @@ def create_app(
         app.state.db = db
         log.info("data dir: %s", settings.data_dir)
         yield
+        await app.state.kokoro.stop()
         db.dispose()
 
     app = FastAPI(title="AI Job Prep", version=__version__, lifespan=lifespan)
@@ -61,6 +64,8 @@ def create_app(
         log.warning("JOBPREP_DEMO_LLM is on: all LLM tasks return canned demo output")
         app.state.providers.register("anthropic", DemoProvider())
     app.state.key_validator = key_validator or validate_anthropic_key
+    app.state.kokoro = KokoroService(settings.kokoro_dir, external_url=settings.kokoro_url)
+    app.state.stt = WhisperTranscriber(settings.whisper_dir, settings.whisper_model)
 
     app.add_middleware(
         CORSMiddleware,
@@ -81,6 +86,7 @@ def create_app(
     app.include_router(interviews.router)
     app.include_router(local_models.router)
     app.include_router(reports.router)
+    app.include_router(voice.router)
     return app
 
 

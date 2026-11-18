@@ -227,7 +227,7 @@ class _Session:
         self.db.commit()
         await self.interviewer_turn()
 
-    async def answer(self, text: str) -> None:
+    async def answer(self, text: str, audio_ref: str | None = None) -> None:
         text = text.strip()[:MAX_ANSWER_CHARS]
         if self.iv.status != "live" or not text:
             return
@@ -243,12 +243,20 @@ class _Session:
                 speaker="candidate",
                 text=text,
                 app_note=app_note(clock),
+                audio_path=self._audio_path(audio_ref),
             )
         )
         self.db.commit()
         await self.interviewer_turn()
         if clock.phase == "time_up":
             await self.end("time")
+
+    def _audio_path(self, audio_ref: str | None) -> str | None:
+        """Only accept a bare file name that exists in this interview's recordings folder."""
+        if not audio_ref or not self.iv.record_audio or "/" in audio_ref or "\\" in audio_ref:
+            return None
+        path = self.ws.app.state.settings.recordings_dir / self.iv.id / audio_ref
+        return str(path) if path.is_file() else None
 
     async def interviewer_turn(self) -> None:
         provider, tm = self.providers.for_task("interviewer_turn", self.task_models)
@@ -330,7 +338,10 @@ async def interview_ws(ws: WebSocket, iv_id: str) -> None:
                     if kind == "start":
                         await session.start()
                     elif kind == "answer":
-                        await session.answer(str(msg.get("text", "")))
+                        ref = msg.get("audio_ref")
+                        await session.answer(
+                            str(msg.get("text", "")), ref if isinstance(ref, str) else None
+                        )
                     elif kind == "end":
                         await session.end("user")
                     else:
