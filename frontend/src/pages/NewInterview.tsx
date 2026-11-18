@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { type Difficulty, type InterviewType, type Job, type ProblemStyle, api } from '../api/client'
 
 const TYPES: { value: InterviewType; label: string; hint: string }[] = [
@@ -20,13 +20,16 @@ function jobLabel(j: Job) {
 
 export function NewInterview() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const linkedType = TYPES.find((t) => t.value === params.get('type'))?.value
   const [jobs, setJobs] = useState<Job[]>([])
   const [jobId, setJobId] = useState<string>('new')
   const [company, setCompany] = useState('')
   const [role, setRole] = useState('')
   const [description, setDescription] = useState('')
-  const [type, setType] = useState<InterviewType>('both')
-  const [minutes, setMinutes] = useState(30)
+  // ?type=coding etc. from the home page's "Practice this" cards.
+  const [type, setType] = useState<InterviewType>(linkedType ?? 'both')
+  const [minutes, setMinutes] = useState(linkedType && NEEDS_30.has(linkedType) ? 45 : 30)
   const [difficulty, setDifficulty] = useState<Difficulty>('medium')
   const [hasResume, setHasResume] = useState(true)
   const [record, setRecord] = useState(false)

@@ -1,4 +1,4 @@
-import { NavLink, Route, Routes } from 'react-router'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { CostsPage } from './pages/CostsPage'
 import { Home } from './pages/Home'
 import { InterviewRoom } from './pages/InterviewRoom'
@@ -10,19 +10,28 @@ import { ResumePage } from './pages/ResumePage'
 import { Settings } from './pages/Settings'
 
 export function App() {
+  const { pathname } = useLocation()
+  // No "start" button where you'd be leaving a live interview or are already starting one.
+  const showCta = pathname !== '/interviews/new' && !/^\/interviews\/[^/]+$/.test(pathname)
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand">AI Job Prep</span>
+        <Link to="/" className="brand">
+          AI Job Prep
+        </Link>
         <nav>
           <NavLink to="/" end>
             Home
           </NavLink>
-          <NavLink to="/interviews/new">New interview</NavLink>
-          <NavLink to="/progress">Progress</NavLink>
           <NavLink to="/resume">Resume</NavLink>
+          <NavLink to="/progress">Progress</NavLink>
           <NavLink to="/costs">Costs</NavLink>
           <NavLink to="/settings">Settings</NavLink>
+          {showCta && (
+            <Link className="button secondary nav-cta" to="/interviews/new">
+              Start interview
+            </Link>
+          )}
         </nav>
       </header>
       <main>

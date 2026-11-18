@@ -61,10 +61,13 @@ body {
 
 .brand {
   font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
 }
 
 nav {
   display: flex;
+  align-items: center;
   gap: 16px;
 }
 
@@ -853,4 +856,305 @@ main:has(.room-split) {
 
 .design-panel .problem p {
   margin: 0;
+}
+
+/* ---- Landing / home ---------------------------------------------------------------- */
+a.button {
+  text-decoration: none;
+}
+
+.button.secondary,
+a.button.secondary {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.button.secondary:hover,
+button.secondary:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.button:not(.secondary):hover,
+button:not(.secondary):not(.link):hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+button:focus-visible,
+.button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.button.lg,
+button.lg {
+  padding: 12px 20px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.home > * + * {
+  margin-top: 28px;
+}
+
+.hero {
+  padding: 24px 0 8px;
+}
+
+.hero > * + * {
+  margin-top: 14px;
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+}
+
+.hero h1 {
+  font-size: clamp(1.9rem, 4.5vw, 2.6rem);
+  letter-spacing: -0.02em;
+  max-width: 18ch;
+}
+
+.hero .lead {
+  max-width: 58ch;
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.steps-section > * + * {
+  margin-top: 12px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.step.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.step-badge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.step.current .step-badge {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.step.done .step-badge {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.step h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.step-body > * + * {
+  margin-top: 2px;
+}
+
+.step-status {
+  font-weight: 600;
+}
+
+.tabs-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab-panel {
+  padding: 18px 20px 20px;
+}
+
+.empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.interview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.interview-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.interview-list a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'title score' 'meta score';
+  column-gap: 12px;
+  padding: 10px 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.interview-list a:hover .iv-title {
+  color: var(--accent);
+}
+
+.iv-title {
+  grid-area: title;
+  font-weight: 600;
+}
+
+.interview-list .muted {
+  grid-area: meta;
+}
+
+.score-chip {
+  grid-area: score;
+  align-self: center;
+  min-width: 40px;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.interview-list .more a {
+  display: block;
+  color: var(--accent);
+}
+
+.practice-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.practice-card {
+  display: grid;
+  gap: 6px;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+
+.practice-card:hover {
+  border-color: var(--accent);
+}
+
+.practice-go {
+  color: var(--accent);
+  font-weight: 600;
+  align-self: end;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
+}
+
+.about-grid h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.about-grid ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.home-foot {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.nav-cta {
+  padding: 6px 12px;
+  font-size: 0.9rem;
+}
+
+nav a.nav-cta.secondary {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .step {
+    grid-template-columns: auto 1fr;
+  }
+
+  .step-action {
+    grid-column: 2;
+  }
 }
