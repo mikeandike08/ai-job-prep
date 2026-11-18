@@ -86,6 +86,8 @@ export interface Interview {
   status: 'setup' | 'live' | 'completed' | 'abandoned'
   record_audio: boolean
   cost_usd: number
+  report_score: number | null
+  report_partial: boolean | null
   started_at: string | null
   ended_at: string | null
   created_at: string
@@ -135,6 +137,45 @@ export interface PullProgress {
   total?: number
   completed?: number
   error?: string
+}
+
+export interface DimensionResult {
+  name: string
+  group: 'behavioral' | 'technical' | 'resume'
+  score: number | null
+  evidence: string
+  comment: string
+}
+
+export interface Report {
+  id: string
+  interview_id: string
+  rubric_version: string
+  overall_score: number
+  scores: Record<string, DimensionResult>
+  strengths: { title: string; quote: string; why: string }[]
+  improvements: { title: string; quote: string; suggestion: string; better_answer: string }[]
+  summary: string
+  question_notes: { question: string; note: string }[]
+  next_focus: string[]
+  provider: string
+  model: string
+  partial: boolean
+  created_at: string
+}
+
+export interface ProgressPoint {
+  interview_id: string
+  date: string
+  company: string | null
+  role_title: string | null
+  type: InterviewType
+  difficulty: Difficulty
+  overall_score: number
+  scores: Record<string, number | null>
+  grader: string
+  rubric_version: string
+  partial: boolean
 }
 
 export class ApiError extends Error {
@@ -195,6 +236,13 @@ export const api = {
   interviews: () => request<Interview[]>('/api/interviews'),
   createInterview: (body: InterviewIn) =>
     request<Interview>('/api/interviews', { method: 'POST', body: JSON.stringify(body) }),
+  interview: (id: string) => request<Interview & { turns: Turn[] }>(`/api/interviews/${id}`),
+  report: (id: string) => request<Report | null>(`/api/interviews/${id}/report`),
+  createReport: (id: string, regenerate = false) =>
+    request<Report>(`/api/interviews/${id}/report${regenerate ? '?regenerate=true' : ''}`, {
+      method: 'POST',
+    }),
+  progress: () => request<ProgressPoint[]>('/api/progress'),
   localStatus: () => request<LocalStatus>('/api/local/status'),
   setPreset: (preset: Preset, localModel?: string) =>
     request<TaskModels>('/api/local/preset', {

@@ -85,10 +85,22 @@ export function Home() {
           <ul className="list">
             {interviews.map((iv) => (
               <li key={iv.id}>
-                <Link to={`/interviews/${iv.id}`}>{label(iv)}</Link>{' '}
+                <Link
+                  to={
+                    iv.status === 'completed'
+                      ? `/interviews/${iv.id}/report`
+                      : `/interviews/${iv.id}`
+                  }
+                >
+                  {label(iv)}
+                </Link>{' '}
+                {iv.report_score !== null && (
+                  <span className="pill">{Math.round(iv.report_score)}</span>
+                )}{' '}
                 <span className="muted small">
                   {iv.type} · {iv.difficulty} · {iv.planned_minutes} min ·{' '}
-                  {new Date(iv.created_at).toLocaleDateString()} · {iv.status}
+                  {new Date(iv.created_at).toLocaleDateString()}
+                  {iv.status !== 'completed' && ` · ${iv.status === 'live' ? 'in progress' : iv.status}`}
                 </span>
               </li>
             ))}

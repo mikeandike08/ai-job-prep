@@ -4,6 +4,10 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (M2 built)
+- PR #38 (free mode) merged. M2 covers the rubric v1 grader, reports, and the progress page. See [[Scoring and Reports]] § As built.
+- The chart follows the dataviz spec: one series, 2px line, ringed 8px dots, hairline grid, hover tooltip, table fallback. The series color is validated against both themes.
+
 ## 2026-11-18 (M1 built)
 - Owner allowed merging without review. The owner had already merged #34 and #35 themselves, but #35 landed on the stacked base branch, so I re-landed it via #36. Lesson: **don't stack PRs**; base every PR on `main`.
 - PR #37 (merged): `base_interviewer.md` v1, resume parsing, jobs, persona builder (web research, cached, editable), interview plan, live text interview over WebSocket, usage logging, and **demo mode** (`JOBPREP_DEMO_LLM=1`) for using the UI without a key.

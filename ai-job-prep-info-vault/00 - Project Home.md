@@ -8,7 +8,7 @@ A mock-interview app for **software engineers**. The user uploads a resume, past
 Full detail: [[Requirements]]
 
 ## Status
-- **Phase:** M0 + M1 built (text interview, personas, free mode). Next: M2 reports & progress
+- **Phase:** M0–M2 built (text interview, personas, free mode, reports, progress). Next: M3 voice
 - **Last updated:** 2026-11-17
 - Running log: [[Log]]
 - Waiting on the owner: [[Open Questions]]

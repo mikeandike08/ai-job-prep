@@ -44,3 +44,32 @@ PLAN = {
          "question_ideas": []},
     ],
 }  # fmt: skip
+
+
+def grade_reply(score=4, extra_dims=()):
+    dims = [
+        "star_structure",
+        "specificity_impact",
+        "role_relevance",
+        "communication",
+        "self_awareness",
+        "technical_depth",
+        "tradeoffs",
+        "concept_accuracy",
+        "design_thinking",
+        "technical_explanation",
+        "resume_depth",
+        "resume_consistency",
+    ]
+    return {
+        "dimensions": [
+            {"id": d, "score": score, "evidence": "I cut latency 40%", "comment": "Good."}
+            for d in [*dims, *extra_dims]
+        ],
+        "strengths": [{"title": "Specific", "quote": "I cut latency 40%", "why": "Numbers."}],
+        "improvements": [{"title": "Ownership", "quote": "we did it", "suggestion": "Say I.",
+                          "better_answer": "I designed the consumer."}],
+        "question_notes": [{"question": "Why Kafka?", "note": "Solid."}],
+        "next_focus": ["Trade-offs"],
+        "summary": "Solid interview.",
+    }  # fmt: skip

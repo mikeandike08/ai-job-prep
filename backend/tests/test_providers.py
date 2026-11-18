@@ -242,3 +242,6 @@ async def test_demo_provider_covers_every_schema():
     assert isinstance(demo, LLMProvider)
     assert (await demo.complete_json(REQ, ResumeProfile)).value.seniority == "mid"
     assert (await demo.complete_json(REQ, InterviewPlan)).value.sections
+    from jobprep.grading.grader import GradeOut
+
+    assert (await demo.complete_json(REQ, GradeOut)).value.next_focus
