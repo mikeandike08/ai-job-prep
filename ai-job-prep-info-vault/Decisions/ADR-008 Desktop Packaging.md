@@ -29,5 +29,5 @@ Back to [[00 - Project Home]] · Status: **Accepted** (2026-11-18). The owner as
 - **Not verified locally** (the Docker daemon isn't running here). The `docker.yml` workflow builds the image on PRs and smoke-tests `/api/health` and the served UI.
 
 ## Release pipeline
-- `.github/workflows/release.yml`: when a `v*` tag is pushed, it builds macOS arm64 + x64 and Windows x64 with `tauri-action` into a **draft** GitHub Release.
+- `.github/workflows/release.yml`: when a `v*` tag is pushed, a `create-release` job makes **one** draft release (notes from `.github/release-notes.md`). Then macOS arm64 + x64 and Windows x64 build with `tauri-action` and upload to it by `releaseId`. Without this, the parallel jobs raced and created duplicate drafts (seen on v0.2.0). After the build, check that the draft has 6 files and publish it.
 - `.github/workflows/docker.yml`: on `main` it pushes `ghcr.io/<repo>:latest`; on tags it pushes semver tags as well (amd64 + arm64).
