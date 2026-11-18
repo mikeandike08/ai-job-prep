@@ -45,6 +45,9 @@ jobs:
         run: node scripts/fetch-uv.mjs ${{ matrix.target }}
         working-directory: desktop
       - uses: tauri-apps/tauri-action@v0
+        env:
+          # Needed to create the draft release and upload the installers to it.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: desktop
           args: --target ${{ matrix.target }}
