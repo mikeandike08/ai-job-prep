@@ -4,6 +4,11 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (M4 built)
+- #41 merged: data export/delete (#31) and cost dashboard with monthly budget (#29).
+- Desktop app (#28), Docker and the release pipeline: see [[ADR-008 Desktop Packaging]]. Rust 1.100 installed via rustup (owner approved; `--no-modify-path`, so cargo lives at `~/.cargo/bin`).
+- Barge-in (#30) is parked until a microphone is available for testing.
+
 ## 2026-11-18 (M3 built)
 - Voice end to end: Kokoro service manager, sentence-by-sentence speech with prefetching, Whisper transcription with a vocabulary hint, hands-free and click-to-answer modes, captions toggle, opt-in recordings, Settings → Voice (setup, voice picker with quality grades, speed, preview). See [[Voice Pipeline]] § As built.
 - In the browser: the interviewer's sentences were spoken via Kokoro. The owner typed an answer through "Type instead", and the reply was spoken. The browser pane blocks the microphone, which exposed a silent wait; fixed with a "waiting for microphone permission" state.

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AI Job Prep",
+  "version": "0.1.0",
+  "identifier": "com.aijobprep.app",
+  "build": {
+    "frontendDist": "../splash"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AI Job Prep",
+        "width": 1100,
+        "height": 800,
+        "minWidth": 380,
+        "minHeight": 500,
+        "url": "index.html"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "app", "nsis", "msi"],
+    "category": "Education",
+    "shortDescription": "AI mock interviews for software engineers",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": ["binaries/uv"],
+    "resources": {
+      "../../backend/pyproject.toml": "backend/pyproject.toml",
+      "../../backend/uv.lock": "backend/uv.lock",
+      "../../backend/.python-version": "backend/.python-version",
+      "../../backend/src/": "backend/src/",
+      "../../frontend/dist/": "frontend/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  }
+}

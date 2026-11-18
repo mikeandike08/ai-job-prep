@@ -21,8 +21,8 @@ import httpx
 
 log = logging.getLogger("jobprep.voice")
 
-REPO = "https://github.com/remsky/Kokoro-FastAPI.git"
 PINNED_TAG = "v0.10.0"
+ARCHIVE_URL = f"https://codeload.github.com/remsky/Kokoro-FastAPI/zip/refs/tags/{PINNED_TAG}"
 DEFAULT_PORT = 8880
 STARTUP_TIMEOUT_S = 180
 
@@ -55,7 +55,9 @@ class KokoroService:
         external_url: str | None = None,
         port: int = DEFAULT_PORT,
         client: httpx.AsyncClient | None = None,
+        uv: str | None = None,
     ) -> None:
+        self.uv = uv or shutil.which("uv") or "uv"
         self.dir = install_dir
         self.external = external_url.rstrip("/") if external_url else None
         self.url = self.external or f"http://127.0.0.1:{port}"
@@ -73,36 +75,51 @@ class KokoroService:
         model = self.dir / "api" / "src" / "models" / "v1_0" / "kokoro-v1_0.pth"
         return (self.dir / ".venv").is_dir() and model.is_file()
 
+    def uv_available(self) -> bool:
+        return shutil.which(self.uv) is not None or os.path.isfile(self.uv)
+
+    async def _download_source(self) -> None:
+        """Fetch the pinned release as a zip (no git needed) and unpack it into self.dir."""
+        import io
+        import zipfile
+
+        async with httpx.AsyncClient(timeout=120, follow_redirects=True) as http:
+            r = await http.get(ARCHIVE_URL)
+            r.raise_for_status()
+        tmp = self.dir.with_name(self.dir.name + ".partial")
+        shutil.rmtree(tmp, ignore_errors=True)
+        with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+            zf.extractall(tmp)
+        (top,) = [p for p in tmp.iterdir() if p.is_dir()]  # Kokoro-FastAPI-0.10.0/
+        shutil.rmtree(self.dir, ignore_errors=True)
+        top.rename(self.dir)
+        shutil.rmtree(tmp, ignore_errors=True)
+
     async def install(self) -> AsyncIterator[str]:
         """Clone the pinned release, install deps (English only), fetch the model."""
         if self.external:
             yield "Using an external Kokoro service; nothing to install."
             return
-        if shutil.which("git") is None or shutil.which("uv") is None:
-            raise VoiceServiceError(
-                "git/uv missing", "Installing voice needs git and uv on your PATH."
-            )
+        if not self.uv_available():
+            raise VoiceServiceError("uv missing", "Voice setup needs uv, which wasn't found.")
         self.dir.parent.mkdir(parents=True, exist_ok=True)
-        steps: list[tuple[str, list[str], Path]] = []
-        if not (self.dir / ".git").exists():
-            steps.append(
-                (
-                    f"Downloading Kokoro {PINNED_TAG}…",
-                    ["git", "clone", "--depth", "1", "--branch", PINNED_TAG, REPO, str(self.dir)],
-                    self.dir.parent,
-                )
-            )
-        steps += [
+        if not (self.dir / "pyproject.toml").is_file():
+            yield f"Downloading Kokoro {PINNED_TAG}…"
+            try:
+                await self._download_source()
+            except (httpx.HTTPError, OSError, ValueError) as e:
+                raise VoiceServiceError(str(e), "Couldn't download the voice engine.") from e
+        steps: list[tuple[str, list[str], Path]] = [
             (
                 "Installing speech engine (this can take a few minutes)…",
                 # pyopenjtalk is Japanese-only and needs cmake to build; we only need English.
-                ["uv", "sync", "--extra", "cpu", "--python", "3.12",
+                [self.uv, "sync", "--extra", "cpu", "--python", "3.12",
                  "--no-install-package", "pyopenjtalk"],
                 self.dir,
             ),
             (
                 "Downloading the voice model…",
-                ["uv", "run", "--no-sync", "python", "docker/scripts/download_model.py",
+                [self.uv, "run", "--no-sync", "python", "docker/scripts/download_model.py",
                  "--output", "api/src/models/v1_0"],
                 self.dir,
             ),
@@ -172,7 +189,7 @@ class KokoroService:
             if self._proc is None or self._proc.returncode is not None:
                 log.info("starting kokoro on port %s", self.port)
                 self._proc = await asyncio.create_subprocess_exec(
-                    "uv", "run", "--no-sync", "uvicorn", "api.src.main:app",
+                    self.uv, "run", "--no-sync", "uvicorn", "api.src.main:app",
                     "--host", "127.0.0.1", "--port", str(self.port),
                     cwd=self.dir,
                     env=self._env(),

@@ -1,0 +1,65 @@
+name: Release
+
+# Push a tag like v0.1.0 to build installers and attach them to a draft GitHub Release.
+# Installers are unsigned: macOS shows "unidentified developer" (right-click -> Open the first
+# time) and Windows SmartScreen asks to confirm.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Build frontend
+        run: npm ci && npm run build
+        working-directory: frontend
+      - name: Install desktop tooling
+        run: npm ci
+        working-directory: desktop
+      - name: Fetch uv sidecar
+        run: node scripts/fetch-uv.mjs ${{ matrix.target }}
+        working-directory: desktop
+      - uses: tauri-apps/tauri-action@v0
+        with:
+          projectPath: desktop
+          args: --target ${{ matrix.target }}
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: AI Job Prep ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseBody: |
+            Desktop installers for AI Job Prep.
+
+            - **macOS (Apple Silicon)**: `*_aarch64.dmg` · **macOS (Intel)**: `*_x64.dmg`
+            - **Windows**: `*_x64-setup.exe` (or the `.msi`)
+
+            These builds are unsigned. On macOS, right-click the app and choose Open the first
+            time. On Windows, choose "More info" -> "Run anyway".
+            The first launch downloads the app engine (about 300 MB).
+
+            Docker: `docker compose up -d` (see README).
+          releaseDraft: true
+          prerelease: false

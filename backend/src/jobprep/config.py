@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from platformdirs import user_data_path
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +36,14 @@ class Settings(BaseSettings):
     # Use an already-running Kokoro (e.g. Docker) instead of the managed install.
     kokoro_url: str | None = None
     whisper_model: str = "small.en"
+    # Serve the built frontend from here (desktop app and Docker). Unset in dev (Vite serves it).
+    static_dir: Path | None = None
+    # Path to the uv binary (the desktop app bundles one); falls back to `uv` on PATH.
+    uv_path: str | None = None
+    # Set by the desktop launcher: lets it ask the server to shut down cleanly.
+    shutdown_token: str | None = None
+    # "keyring" (OS keychain; default) or "file" (Docker: <data>/secrets.json, mode 600).
+    secrets_backend: Literal["keyring", "file"] = "keyring"
 
     @property
     def kokoro_dir(self) -> Path:

@@ -1,0 +1,36 @@
+# AI Job Prep with Docker.
+#   docker compose up -d            -> app on http://localhost:8000 (+ voice)
+#   docker compose --profile free up -d   -> also runs Ollama for the free local mode
+#
+# The app has no login: it's published on 127.0.0.1 only. Don't expose it to a network.
+services:
+  app:
+    image: ghcr.io/mikeandike08/ai-job-prep:latest
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      JOBPREP_KOKORO_URL: http://kokoro:8880
+      JOBPREP_OLLAMA_URL: http://ollama:11434
+    volumes:
+      - jobprep-data:/data
+    depends_on:
+      - kokoro
+    restart: unless-stopped
+
+  # Text-to-speech. CPU image; on an NVIDIA machine use ghcr.io/remsky/kokoro-fastapi-gpu.
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    restart: unless-stopped
+
+  # Optional free local models (Settings -> AI mode -> Free/Hybrid).
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["free"]
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  jobprep-data:
+  ollama-models:
