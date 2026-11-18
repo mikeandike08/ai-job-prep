@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from jobprep.db.models import UserSettings
-from jobprep.deps import CurrentUser, DbSession, Providers
+from jobprep.deps import CurrentUser, DbSession, LocalOnly, Providers
 from jobprep.llm.base import LLMError
 from jobprep.llm.ollama_provider import OllamaProvider
 from jobprep.llm.routing import (
@@ -26,7 +26,7 @@ from jobprep.llm.routing import (
 from jobprep.llm.types import Task
 from jobprep.sysinfo import total_ram_gb
 
-router = APIRouter(prefix="/api/local", tags=["free mode"])
+router = APIRouter(prefix="/api/local", tags=["free mode"], dependencies=[LocalOnly])
 
 
 @lru_cache

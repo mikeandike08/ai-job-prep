@@ -1,6 +1,6 @@
 # Accounts and Hosting (research, 2026-11-18)
 
-Back to [[00 - Project Home]] · Status: **Research: decisions pending** · Related: [[ADR-009 Local Security]], [[ADR-010 Auto-updates]], [[Cost and Free Model Options]], [[Data Model]]
+Back to [[00 - Project Home]] · Status: **Decided: option B** → [[ADR-011 Hosted Mode]] · Related: [[ADR-009 Local Security]], [[ADR-010 Auto-updates]], [[Cost and Free Model Options]], [[Data Model]]
 
 ## Where we are
 - **A local-first app.** It ships as a desktop app (Tauri) or with Docker, has one implicit user, uses SQLite, and has no login. The localhost-only checks in [[ADR-009 Local Security]] stand in for authentication.

@@ -4,6 +4,15 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (hosted mode)
+- The owner chose hosted with users bringing their own key. Built `JOBPREP_MODE=hosted`:
+  - email and password accounts;
+  - per-user encrypted API keys;
+  - a sign-in screen and account menu;
+  - server voice and local models off;
+  - `fly.toml`.
+- Fixed cross-user leaks in usage, export, delete-all and the interview WebSocket. Not deployed yet. See [[ADR-011 Hosted Mode]].
+
 ## 2026-11-18 (landing page)
 - Home is now a landing page ordered by what you do next:
   - a hero with one primary action that adapts (get set up / start / resume an in-progress interview);

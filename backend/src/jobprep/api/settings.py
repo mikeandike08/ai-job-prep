@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from jobprep.db.models import UserSettings
@@ -52,8 +52,13 @@ def get_task_models(db: DbSession, user: CurrentUser) -> dict[Task, TaskModel]:
 
 @router.put("/models")
 def set_task_models(
-    body: dict[Task, TaskModel], db: DbSession, user: CurrentUser
+    body: dict[Task, TaskModel], request: Request, db: DbSession, user: CurrentUser
 ) -> dict[Task, TaskModel]:
+    if request.app.state.settings.hosted and any(v.provider != "anthropic" for v in body.values()):
+        # A local model on the hosted app would be the server's, shared by everyone.
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The hosted app uses Claude models only."
+        )
     row = db.get(UserSettings, user.id)
     assert row is not None
     merged = {**(row.task_models or {}), **{k: v.model_dump() for k, v in body.items()}}

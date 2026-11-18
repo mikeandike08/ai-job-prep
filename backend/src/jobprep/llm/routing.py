@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -100,6 +101,13 @@ class ProviderFactory:
             "ollama": _build_ollama,
         }
         self._overrides: dict[str, LLMProvider] = {}
+
+    def with_secrets(self, secrets: SecretStore) -> ProviderFactory:
+        """The same factory reading API keys from another store (hosted mode: one per user).
+        Shares registered overrides and the Ollama client."""
+        clone = copy.copy(self)
+        clone.secrets = secrets
+        return clone
 
     def register(self, name: str, provider: LLMProvider) -> None:
         self._overrides[name] = provider

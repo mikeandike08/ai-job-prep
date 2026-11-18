@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { type ApiKeyStatus, type Task, type TaskModels, api } from '../api/client'
+import { useHosted } from '../account'
 import { AiModeSection } from './AiModeSection'
 import { DataSection } from './DataSection'
 import { VoiceSection } from './VoiceSection'
@@ -21,12 +22,14 @@ const MODELS = [
 
 export function Settings() {
   const [version, setVersion] = useState(0)
+  // The hosted app only uses Claude with your key, and has no server-side voice yet.
+  const hosted = useHosted()
   return (
     <div className="stack">
       <h1>Settings</h1>
-      <AiModeSection onChange={() => setVersion((v) => v + 1)} />
+      {!hosted && <AiModeSection onChange={() => setVersion((v) => v + 1)} />}
       <ApiKeySection />
-      <VoiceSection />
+      {!hosted && <VoiceSection />}
       <ModelsSection key={version} />
       <DataSection />
     </div>
@@ -34,6 +37,7 @@ export function Settings() {
 }
 
 function ApiKeySection() {
+  const hosted = useHosted()
   const [status, setStatus] = useState<ApiKeyStatus | null>(null)
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -52,7 +56,7 @@ function ApiKeySection() {
     try {
       setStatus(await api.setApiKey(key))
       setKey('')
-      setMessage('Key verified and saved to your system keychain.')
+      setMessage(hosted ? 'Key verified and saved (encrypted).' : 'Key verified and saved to your system keychain.')
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -82,8 +86,10 @@ function ApiKeySection() {
         <a href="https://platform.claude.com" target="_blank" rel="noreferrer">
           Claude Console
         </a>
-        . A Claude chat subscription alone doesn't include API access. The key is stored in
-        your operating system's keychain, never in the app's database.
+        . A Claude chat subscription alone doesn't include API access.{' '}
+        {hosted
+          ? 'The key is encrypted on our server, used only for your own interviews, and never shown again. You pay Anthropic directly.'
+          : "The key is stored in your operating system's keychain, never in the app's database."}
       </p>
       {status && (
         <p data-testid="key-status">

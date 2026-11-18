@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from jobprep import __version__
+from jobprep.api import auth as auth_api
 from jobprep.api import (
     data,
     health,
@@ -26,6 +27,7 @@ from jobprep.api import (
     voice,
 )
 from jobprep.api import settings as settings_api
+from jobprep.auth import RateLimiter, make_cipher
 from jobprep.config import Settings, get_settings
 from jobprep.db.base import Database
 from jobprep.db.migrate import upgrade_to_head
@@ -48,6 +50,19 @@ async def validate_anthropic_key(key: str) -> HealthStatus:
     return await AnthropicProvider(key).check_ready()
 
 
+def check_hosted_settings(settings: Settings) -> None:
+    """Refuse to start a hosted server that would be unsafe."""
+    problems = []
+    if not settings.secret_key or len(settings.secret_key) < 32:
+        problems.append("JOBPREP_SECRET_KEY must be set to 32+ random characters")
+    if not settings.allowed_hosts:
+        problems.append("JOBPREP_ALLOWED_HOSTS must list your public host name(s)")
+    if settings.shutdown_token:
+        problems.append("JOBPREP_SHUTDOWN_TOKEN is for the desktop app only")
+    if problems:
+        raise RuntimeError("Hosted mode is misconfigured: " + "; ".join(problems))
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -55,6 +70,8 @@ def create_app(
     key_validator: KeyValidator | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    if settings.hosted:
+        check_hosted_settings(settings)
     if secrets is None:
         secrets = (
             FileStore(settings.data_dir / "secrets.json")
@@ -67,7 +84,8 @@ def create_app(
         settings.ensure_dirs()
         upgrade_to_head(settings.database_url)
         db = Database(settings.database_url)
-        ensure_default_user(db)
+        if not settings.hosted:
+            ensure_default_user(db)  # hosted: users sign up instead
         app.state.db = db
         log.info("data dir: %s", settings.data_dir)
         watcher = None
@@ -95,6 +113,11 @@ def create_app(
         log.warning("JOBPREP_DEMO_LLM is on: all LLM tasks return canned demo output")
         app.state.providers.register("anthropic", DemoProvider())
     app.state.key_validator = key_validator or validate_anthropic_key
+    if settings.hosted:
+        assert settings.secret_key
+        app.state.cipher = make_cipher(settings.secret_key)
+    app.state.login_limiter = RateLimiter(limit=10, window=15 * 60)
+    app.state.signup_limiter = RateLimiter(limit=5, window=60 * 60)
     app.state.kokoro = KokoroService(
         settings.kokoro_dir, external_url=settings.kokoro_url, uv=settings.uv_path
     )
@@ -111,6 +134,7 @@ def create_app(
         LocalOnlyMiddleware,
         extra_hosts=settings.allowed_hosts,
         extra_origins=settings.cors_origins,
+        hsts=settings.hosted and settings.cookie_secure,
     )
 
     @app.exception_handler(LLMError)
@@ -119,6 +143,7 @@ def create_app(
         return JSONResponse(status_code=502, content={"detail": exc.user_message})
 
     app.include_router(health.router)
+    app.include_router(auth_api.router)
     app.include_router(settings_api.router)
     app.include_router(resumes.router)
     app.include_router(jobs.router)
@@ -189,6 +214,16 @@ def serve() -> None:
     parser.add_argument("--port", type=int, default=s.port)
     args = parser.parse_args()
     app = create_app()
-    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="info"))
+    config = uvicorn.Config(
+        app,
+        host=args.host,
+        port=args.port,
+        log_level="info",
+        # Hosted: behind the platform's proxy, so trust X-Forwarded-For for client IPs
+        # (sign-in rate limits). The app port must not be reachable directly.
+        proxy_headers=s.hosted,
+        forwarded_allow_ips="*" if s.hosted else None,
+    )
+    server = uvicorn.Server(config)
     app.state.server = server
     server.run()

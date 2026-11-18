@@ -11,6 +11,7 @@ import {
   api,
   typeLabel,
 } from '../api/client'
+import { useHosted } from '../account'
 
 function label(iv: Interview) {
   return [iv.role_title, iv.company].filter(Boolean).join(' at ') || 'Mock interview'
@@ -70,6 +71,7 @@ function Step({
 }
 
 export function Home() {
+  const hosted = useHosted()
   const [health, setHealth] = useState<Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [key, setKey] = useState<ApiKeyStatus | null>(null)
@@ -204,8 +206,9 @@ export function Home() {
                 </Link>
               }
             >
-              Paste your own Claude API key (about $0.02–$0.50 per interview), or run free on
-              your computer.
+              {hosted
+                ? 'Paste your own Claude API key. You pay Anthropic directly, about $0.02–$0.50 per interview.'
+                : 'Paste your own Claude API key (about $0.02–$0.50 per interview), or run free on your computer.'}
             </Step>
             <Step
               n={2}
@@ -219,7 +222,9 @@ export function Home() {
                 </Link>
               }
             >
-              So the interviewer asks about your own projects. It stays on this computer.
+              {hosted
+                ? 'So the interviewer asks about your own projects. Only you can see it.'
+                : 'So the interviewer asks about your own projects. It stays on this computer.'}
             </Step>
             <Step
               n={3}
@@ -349,17 +354,18 @@ export function Home() {
               <div>
                 <h3>Your data</h3>
                 <p className="small muted">
-                  Your resume, transcripts and recordings stay on this computer. Only the
-                  interview text goes to the AI model you choose. Export or delete everything
-                  in <Link to="/settings">Settings</Link>.
+                  {hosted
+                    ? 'Your resume, transcripts and reports are stored in your account and only you can see them. Interview text goes to Claude using your own key. '
+                    : 'Your resume, transcripts and recordings stay on this computer. Only the interview text goes to the AI model you choose. '}
+                  Export or delete everything in <Link to="/settings">Settings</Link>.
                 </p>
               </div>
               <div>
                 <h3>Cost</h3>
                 <p className="small muted">
                   You bring your own Claude key and pay Anthropic directly, usually cents per
-                  interview. Set a monthly budget in <Link to="/costs">Costs</Link>, or use Free
-                  mode for $0.
+                  interview. Set a monthly budget in <Link to="/costs">Costs</Link>
+                  {hosted ? '.' : ', or use Free mode for $0.'}
                 </p>
               </div>
             </div>

@@ -11,6 +11,7 @@ from jobprep.llm.types import Usage
 def record_usage(
     db: Session,
     *,
+    user_id: str,
     task: str,
     provider: str,
     model: str,
@@ -20,6 +21,7 @@ def record_usage(
 ) -> None:
     db.add(
         LLMUsage(
+            user_id=user_id,
             interview_id=interview_id,
             task=task,
             provider=provider,

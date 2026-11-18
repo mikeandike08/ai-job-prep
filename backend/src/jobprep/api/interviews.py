@@ -45,7 +45,7 @@ from jobprep.db.models import (
     User,
     UserSettings,
 )
-from jobprep.deps import CurrentUser, DbSession, Providers
+from jobprep.deps import CurrentUser, DbSession, Providers, providers_for, resolve_user
 from jobprep.design.diagram import sanitize as sanitize_diagram
 from jobprep.design.problems import design_note
 from jobprep.design.problems import from_generated as design_from_generated
@@ -201,7 +201,7 @@ async def create_interview(
         )
     job = _owned_job(db, user, body.job_id)
     persona = await ensure_persona(
-        db, user, job, providers, export_dir=request.app.state.settings.personas_dir
+        db, user, job, providers, export_dir=request.app.state.settings.persona_export_dir
     )
     resume = db.scalars(select(Resume).where(Resume.user_id == user.id, Resume.is_active)).first()
     iv = Interview(
@@ -303,6 +303,7 @@ class _Session:
                     await self._verify_generated()
             record_usage(
                 self.db,
+                user_id=self.iv.user_id,
                 task="interview_plan",
                 provider=provider.name,
                 model=plan.model,
@@ -538,6 +539,7 @@ class _Session:
         self.db.add(turn)
         record_usage(
             self.db,
+            user_id=self.iv.user_id,
             task="interviewer_turn",
             provider=provider.name,
             model=done.model,
@@ -589,12 +591,14 @@ async def interview_ws(ws: WebSocket, iv_id: str) -> None:
     await ws.accept()
     app = ws.app
     with app.state.db.session_factory() as db:
+        user = resolve_user(ws, db)
         iv = db.get(Interview, iv_id)
-        if iv is None:
+        if user is None or iv is None or iv.user_id != user.id:
+            # Same answer for "not yours" and "doesn't exist".
             await ws.send_json({"type": "error", "message": "Interview not found."})
-            await ws.close()
+            await ws.close(code=1008)
             return
-        session = _Session(ws, db, iv, app.state.providers)
+        session = _Session(ws, db, iv, providers_for(ws, db, user))
         await session.send(
             "history",
             interview=_out(db, iv).model_dump(mode="json"),

@@ -16,10 +16,15 @@ GOOD_KEY = "sk-ant-test-good-key-123456"
 
 class LocalTestClient(TestClient):
     """TestClient whose WebSocket handshakes say Host: localhost like a real browser would
-    (Starlette's client always sends 'testserver', which the DNS-rebinding guard rejects)."""
+    (Starlette's client always sends 'testserver', which the DNS-rebinding guard rejects),
+    with the session cookie attached."""
 
     def websocket_connect(self, url, subprotocols=None, **kwargs):
         headers = {"host": "localhost", **(kwargs.pop("headers", None) or {})}
+        # Browsers send cookies on the handshake; Starlette's test client doesn't.
+        jar = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
+        if jar and "cookie" not in headers:
+            headers["cookie"] = jar
         return super().websocket_connect(url, subprotocols, headers=headers, **kwargs)
 
 

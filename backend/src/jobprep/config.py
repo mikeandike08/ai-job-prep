@@ -50,6 +50,23 @@ class Settings(BaseSettings):
     # "keyring" (OS keychain; default) or "file" (Docker: <data>/secrets.json, mode 600).
     secrets_backend: Literal["keyring", "file"] = "keyring"
 
+    # ---- hosted mode (vault: Decisions/ADR-011 Hosted Mode.md) ----
+    # "local": one implicit user, localhost only (desktop app, Docker on your machine).
+    # "hosted": accounts with sign-in; each user brings their own API key.
+    mode: Literal["local", "hosted"] = "local"
+    # Hosted only, required: encrypts users' API keys. Keep it secret and stable (rotating it
+    # makes stored keys unreadable, and users must paste them again). 32+ random characters.
+    secret_key: str | None = None
+    # Hosted only: allow new accounts (turn off for invite-only or to stop sign-ups).
+    signup_open: bool = True
+    session_days: int = 30
+    # Hosted only: send the session cookie over HTTPS only. Turn off only for local testing.
+    cookie_secure: bool = True
+
+    @property
+    def hosted(self) -> bool:
+        return self.mode == "hosted"
+
     @property
     def kokoro_dir(self) -> Path:
         return self.data_dir / "services" / "kokoro-fastapi"
@@ -69,6 +86,12 @@ class Settings(BaseSettings):
     @property
     def personas_dir(self) -> Path:
         return self.data_dir / "personas"
+
+    @property
+    def persona_export_dir(self) -> Path | None:
+        """Where interviewer notes are also written as .md files (local mode only; hosted
+        keeps them in the database so users' files never share a folder)."""
+        return None if self.hosted else self.personas_dir
 
     @property
     def recordings_dir(self) -> Path:
