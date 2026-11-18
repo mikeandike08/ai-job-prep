@@ -4,6 +4,13 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (M1 built)
+- Owner allowed merging without review. The owner had already merged #34 and #35 themselves, but #35 landed on the stacked base branch, so I re-landed it via #36. Lesson: **don't stack PRs**; base every PR on `main`.
+- PR #37 (merged): `base_interviewer.md` v1, resume parsing, jobs, persona builder (web research, cached, editable), interview plan, live text interview over WebSocket, usage logging, and **demo mode** (`JOBPREP_DEMO_LLM=1`) for using the UI without a key.
+- Free-mode PR: `OllamaProvider`, Best / Hybrid / Free presets, Settings → AI mode (Ollama status, model downloads). See [[Free Mode]].
+- The audio-recording toggle (#12) is deferred to M3, since nothing records yet.
+- **Not yet tested with a real model.** The owner has no API key yet, and Ollama isn't installed on the dev machine. Everything was verified with fake/demo providers and a mocked Ollama.
+
 ## 2026-11-18 (M0 built)
 - Owner said: build as needed, commit/push/PR freely, ask for review before merging.
 - PR #34: vault docs. M0 PR (stacked on #34): FastAPI backend (config + per-OS data dir, SQLite + Alembic initial schema, LLM provider layer with `AnthropicProvider` + `FakeProvider` + per-task routing, keychain API-key settings), React/Vite frontend (Home + Settings), CI on macOS + Windows.

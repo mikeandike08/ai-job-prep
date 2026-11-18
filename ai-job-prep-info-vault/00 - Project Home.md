@@ -8,7 +8,7 @@ A mock-interview app for **software engineers**. The user uploads a resume, past
 Full detail: [[Requirements]]
 
 ## Status
-- **Phase:** M0 (foundation) built and in review. Next: M1 text interview + free mode
+- **Phase:** M0 + M1 built (text interview, personas, free mode). Next: M2 reports & progress
 - **Last updated:** 2026-11-17
 - Running log: [[Log]]
 - Waiting on the owner: [[Open Questions]]
@@ -29,7 +29,7 @@ Full detail: [[Requirements]]
 - [[Data Model]] — Postgres schema
 - [[Scoring and Reports]] — rubric, report generation, progress tracking
 - [[Claude Integration]] — how the app talks to Claude
-- [[Free Mode]] — running interviews on a local model (Ollama): presets, hardware, caveats
+- [[Free Mode]] — running interviews on a local model (Ollama): presets, hardware, caveats, as built
 
 ### Decisions (ADRs)
 - [[ADR-001 TTS Engine]] — Kokoro-FastAPI chosen

@@ -11,6 +11,20 @@ const MODELS = {
   grade_report: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high' },
 }
 
+const LOCAL = {
+  running: true,
+  detail: 'Ollama is running with 1 model(s).',
+  installed: ['qwen3:8b'],
+  ram_gb: 16,
+  tier_label: '16 GB',
+  tier_note: 'Usable.',
+  suggested: [
+    { tag: 'qwen3:8b', size_gb: 5.2, label: 'Qwen3 8B' },
+    { tag: 'qwen3:14b', size_gb: 9.3, label: 'Qwen3 14B' },
+  ],
+  preset: 'best',
+}
+
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }))
 }
@@ -23,6 +37,8 @@ function mockBackend(onPut: (body: { api_key: string }) => Promise<Response>) {
     }
     if (url.endsWith('/api/settings/api-key')) return json({ configured: false, masked: null })
     if (url.endsWith('/api/settings/models')) return json(MODELS)
+    if (url.endsWith('/api/local/status')) return json(LOCAL)
+    if (url.endsWith('/api/local/preset')) return json(MODELS)
     return json({}, 404)
   })
 }
@@ -51,6 +67,19 @@ describe('Settings', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('rejected')
     expect(screen.getByText('No key set')).toBeInTheDocument()
+  })
+
+  it('switches to free mode with an installed local model', async () => {
+    const fetchMock = mockBackend(() => json({}))
+    render(<Settings />)
+    await userEvent.click(await screen.findByRole('radio', { name: /Free/ }))
+    expect(screen.getByTestId('local-setup')).toHaveTextContent('Qwen3 14B')
+    expect(screen.getByText('Installed')).toBeInTheDocument()
+    expect(screen.getByLabelText('Local model')).toHaveValue('qwen3:8b')
+    await userEvent.click(screen.getByRole('button', { name: 'Use Free' }))
+    const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/api/local/preset'))
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ preset: 'free', local_model: 'qwen3:8b' })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
   })
 
   it('lists a model picker for every task', async () => {

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     keyring_service: str = "ai-job-prep"
     # Dev only: answer every LLM task with canned output (no key, no model). See demo_provider.
     demo_llm: bool = False
+    ollama_url: str = "http://127.0.0.1:11434"
 
     @property
     def db_path(self) -> Path:

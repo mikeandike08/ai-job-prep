@@ -54,6 +54,13 @@ In voice mode, three models run at once: the LLM, Whisper (STT) and Kokoro (TTS)
 - Grades are less consistent and shouldn't be compared with Claude-graded sessions.
 - Needs disk space (5–20 GB per model) and a decent machine.
 
+## As built (M1, 2026-11-18)
+- `backend/src/jobprep/llm/ollama_provider.py` uses Ollama's native API (`/api/chat` NDJSON streaming, `/api/tags`, `/api/pull`). Structured output passes the JSON schema in `format` and also in the prompt, with one retry on invalid JSON. `keep_alive` is 60 min so the model stays loaded for the whole interview. `think: false`.
+- Presets live in `jobprep/llm/routing.py`. **Hybrid runs `interview_plan` + `interviewer_turn` locally**, while resume parsing, persona research and grading stay on Claude.
+- Suggested models live in `jobprep/llm/local_models.json` (RAM tiers). The default for 16 GB is `qwen3:8b`, which leaves room for voice later. Tags still need checking against ollama.com/library.
+- Settings → **AI mode** has Best / Hybrid / Free cards, shows whether Ollama is running, offers one-click model downloads with progress, and lets you pick the local model.
+- **Not yet tested against a real Ollama.** Tests use a mocked Ollama server.
+
 ## Considered and rejected
 - **Free cloud tiers** (Gemini, Groq, OpenRouter `:free`): some may use prompts for training, which is a problem for resumes. Their daily caps also change often. → [[Cost and Free Model Options]]
 - **Our own web scraping for company research in Free mode:** fragile, and raises terms-of-service concerns. The "paste company notes" box is simpler.

@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { type ApiKeyStatus, type Task, type TaskModels, api } from '../api/client'
+import { AiModeSection } from './AiModeSection'
 
 const TASK_LABELS: Record<Task, string> = {
   resume_parse: 'Resume parsing',
@@ -17,11 +18,13 @@ const MODELS = [
 ]
 
 export function Settings() {
+  const [version, setVersion] = useState(0)
   return (
     <div className="stack">
       <h1>Settings</h1>
+      <AiModeSection onChange={() => setVersion((v) => v + 1)} />
       <ApiKeySection />
-      <ModelsSection />
+      <ModelsSection key={version} />
     </div>
   )
 }
@@ -139,10 +142,10 @@ function ModelsSection() {
 
   return (
     <section className="card stack" aria-labelledby="models-heading">
-      <h2 id="models-heading">Models</h2>
+      <h2 id="models-heading">Models (advanced)</h2>
       <p className="muted">
-        Each part of an interview can use a different model. Cheaper models work well for the live
-        interviewer; grading is most consistent on the best model. A free local option is coming.
+        Each part of an interview can use a different model. Cheaper Claude models work well for
+        the live interviewer; grading is most consistent on the best model.
       </p>
       {error && (
         <p role="alert" className="error-text">
@@ -158,17 +161,23 @@ function ModelsSection() {
                   <label htmlFor={`model-${task}`}>{TASK_LABELS[task]}</label>
                 </th>
                 <td>
-                  <select
-                    id={`model-${task}`}
-                    value={models[task].model}
-                    onChange={(e) => change(task, e.target.value)}
-                  >
-                    {MODELS.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
+                  {models[task].provider === 'ollama' ? (
+                    <span id={`model-${task}`} className="muted">
+                      Local: {models[task].model}
+                    </span>
+                  ) : (
+                    <select
+                      id={`model-${task}`}
+                      value={models[task].model}
+                      onChange={(e) => change(task, e.target.value)}
+                    >
+                      {MODELS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </td>
               </tr>
             ))}
