@@ -1,0 +1,7 @@
+# Obsidian per-user UI state
+ai-job-prep-info-vault/.obsidian/workspace*.json
+ai-job-prep-info-vault/.trash/
+
+# OS
+.DS_Store
+Thumbs.db
