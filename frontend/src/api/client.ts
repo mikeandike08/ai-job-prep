@@ -76,10 +76,14 @@ export type InterviewType = 'behavioral' | 'technical' | 'both' | 'coding'
 export type CodeLanguage = 'python' | 'javascript' | 'typescript' | 'java' | 'cpp' | 'go'
 
 export interface CodingProblem {
+  id?: string
   title: string
   statement: string
   examples: { input: string; output: string; explanation: string }[]
   constraints: string[]
+  starters?: Partial<Record<CodeLanguage, string>>
+  source?: 'generated' | 'bank'
+  test_count?: number
 }
 export type Difficulty = 'easy' | 'medium' | 'hard'
 

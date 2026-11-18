@@ -60,6 +60,14 @@ Roughly 3 PRs. Nothing needs new installs on the dev machine; Pyodide downloads 
 - Migration `0005`: `interviews.include_coding`/`problem`, `interview_turns.code_snapshot`/`code_language`/`run_result` (the last one is for PR 3).
 - **Next:** PR 2 (validated problems + bank), PR 3 (Pyodide/JS runs).
 
+## As built: PR 2 (problems, 2026-11-18)
+- **Problem spec** (`backend/src/jobprep/coding/spec.py`): a single function over 10 value types (`int`, `float`, `bool`, `string`, their lists, `int[][]`, `string[][]`) plus JSON tests (`args`, `expected`, `visible`), compared `exact`, `unordered` or `float`. **Starter stubs for all 6 languages are generated from the signature**, so the model never writes signatures and they can't disagree. Names become camelCase outside Python.
+- **Generated problems:** the planner returns `args_json`/`expected_json` strings (robust under strict structured output). We parse them and validate structure: ≥5 tests, ≥2 visible, arg count and types, return type, `unordered` only for lists, and that the reference defines the function. If anything fails we **fall back to the bank**, and the reason is kept in the plan as `coding_problem_fallback`.
+- **Curated bank** (`coding/bank/{easy,medium,hard}.py`): **24 problems**, 8 per difficulty, several work-flavoured (status-code counting, rate limiter, meeting rooms, LRU cache). Reference solutions are plain Python functions whose source becomes the reference. **CI runs every reference against every test.** The bank prefers problems this user hasn't had yet.
+- **Privacy split:** the candidate gets `public_view` (statement, visible examples, signature, starters, source). The interviewer's plan gets that plus hints, expected approach and the reference solution. The **hidden tests live under `plan.problem_private` and never reach any model** (they're for PR 3's runner).
+- **Not yet:** running the reference solution of a *generated* problem against its tests, which is PR 3 (the sandbox). Until then, generated problems are structurally valid but their expected outputs are unverified.
+- Demo mode now deliberately returns no generated problem, so it exercises the bank fallback.
+
 ## Decisions (owner, 2026-11-18)
 - **Execution:** run **Python + JS/TS sandboxed in the browser**. Other languages are editor-only, and the interviewer reviews them.
 - **Problems:** **both**. Claude tailors the problem to the job and it's validated against its own reference solution; the curated bank is the fallback.

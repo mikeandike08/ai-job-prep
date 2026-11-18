@@ -45,12 +45,20 @@ export function InterviewRoom() {
   const [codeLang, setCodeLang] = useState<CodeLanguage>('python')
   const [code, setCode] = useState('')
   const [lastSent, setLastSent] = useState<{ lang: CodeLanguage; code: string } | null>(null)
+  const codeLangRef = useRef<CodeLanguage>('python')
+  useEffect(() => {
+    codeLangRef.current = codeLang
+  }, [codeLang])
   const storageKey = `jobprep.code.${id}`
   const coding = !!interview?.include_coding
+  const starterFor = useCallback(
+    (lang: CodeLanguage, p: CodingProblem | null = problem) => p?.starters?.[lang] ?? starterCode(lang),
+    [problem],
+  )
   const codeDirty =
     coding &&
     code.trim() !== '' &&
-    code.trim() !== starterCode(codeLang).trim() &&
+    code.trim() !== starterFor(codeLang).trim() &&
     (lastSent?.code !== code || lastSent?.lang !== codeLang)
 
   useEffect(() => {
@@ -158,7 +166,12 @@ export function InterviewRoom() {
             }
             const lang = saved?.lang ?? last?.code_language ?? 'python'
             setCodeLang(lang)
-            setCode(saved?.code ?? last?.code_snapshot ?? starterCode(lang))
+            setCode(
+              saved?.code ??
+                last?.code_snapshot ??
+                msg.interview.problem?.starters?.[lang] ??
+                starterCode(lang),
+            )
             if (last?.code_snapshot != null)
               setLastSent({ lang: last.code_language ?? 'python', code: last.code_snapshot })
           }
@@ -181,6 +194,13 @@ export function InterviewRoom() {
           break
         case 'problem':
           setProblem(msg.problem)
+          // Replace the placeholder comment with the problem's function stub.
+          setCode((c) => {
+            const lang = codeLangRef.current
+            return c.trim() === '' || c.trim() === starterCode(lang).trim()
+              ? (msg.problem.starters?.[lang] ?? c)
+              : c
+          })
           break
         case 'delta':
           setStatus(null)
@@ -243,8 +263,8 @@ export function InterviewRoom() {
   }
 
   function changeLanguage(lang: CodeLanguage) {
-    // Swap the starter comment if they haven't written anything yet.
-    if (code.trim() === starterCode(codeLang).trim()) setCode(starterCode(lang))
+    // Swap the stub if they haven't written anything yet.
+    if (code.trim() === '' || code.trim() === starterFor(codeLang).trim()) setCode(starterFor(lang))
     setCodeLang(lang)
   }
 

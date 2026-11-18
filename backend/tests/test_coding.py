@@ -1,6 +1,8 @@
-from jobprep.db.models import InterviewTurn
+import json
+
+from jobprep.db.models import Interview, InterviewTurn
 from jobprep.grading.rubric import dimensions_for, overall_score, rubric_version
-from jobprep.services.interviews import code_block, public_problem
+from jobprep.services.interviews import code_block
 from tests.fixtures import CODING_PLAN, PLAN, PROBLEM, grade_reply
 from tests.test_m1_flow import drain_turn, make_job, upload
 
@@ -28,10 +30,18 @@ def test_create_validation(client, fake):
 
 
 def test_public_problem_hides_private_fields():
-    from jobprep.services.interviews import CodingProblem
+    from jobprep.coding.problems import GeneratedProblem, from_generated
+    from jobprep.coding.spec import public_view
 
-    pub = public_problem(CodingProblem.model_validate(PROBLEM))
-    assert set(pub) == {"title", "statement", "examples", "constraints"}
+    pub = public_view(from_generated(GeneratedProblem.model_validate(PROBLEM), "medium", "p1"))
+    assert "hints" not in pub and "reference_solution_python" not in pub and "tests" not in pub
+    assert pub["examples"][0] == {
+        "input": "intervals = [[1, 3], [2, 4]]",
+        "output": "[[1, 4]]",
+        "explanation": "They overlap.",
+    }
+    assert pub["test_count"] == 5 and pub["source"] == "generated"
+    assert pub["starters"]["python"].startswith("def merge(intervals: list[list[int]])")
 
 
 def test_code_block_numbers_lines():
@@ -52,6 +62,7 @@ def test_coding_interview_flow(app, client, fake):
         problem_msg = next(m for m in msgs if m["type"] == "problem")
         assert problem_msg["problem"]["title"] == "Merge intervals"
         assert "hints" not in problem_msg["problem"]
+        assert "reference_solution_python" not in json.dumps(problem_msg)
 
         ws.send_json({"type": "answer", "text": "I'll sort first.", "code": code1})
         drain_turn(ws)
@@ -68,7 +79,14 @@ def test_coding_interview_flow(app, client, fake):
     assert "  2 |     xs.sort()" in prompt[2].content
     assert "[Editor" not in prompt[4].content  # unchanged code not repeated
     assert prompt[6].content.endswith("  1 | pass\n```")
-    assert "Includes coding" in fake.requests[-1].system[3].text
+    plan_text = fake.requests[-1].system[3].text
+    assert "Includes coding" in plan_text
+    assert "reference_solution_python" in plan_text  # the interviewer may see the solution
+    assert "problem_private" not in plan_text and "args_json" not in plan_text  # tests stay out
+    with app.state.db.session_factory() as db:
+        row = db.get(Interview, iv["id"])
+        assert row.plan["problem_private"]["source"] == "generated"
+        assert len(row.plan["problem_private"]["tests"]) == 5
     assert "## Coding" in fake.requests[-1].system[0].text  # base persona v2
 
     detail = client.get(f"/api/interviews/{iv['id']}").json()
@@ -123,3 +141,22 @@ def test_rubric_v2_and_report_with_code(app, client, fake):
     assert "<problem>" in grader.messages[0].content
     assert "func f() int { return 0 }" in grader.messages[0].content
     assert "`correctness`" in grader.system[0].text and "no tests were run" in grader.system[0].text
+
+
+def test_interview_falls_back_to_bank_without_repeats(app, client, fake):
+    seen = []
+    for _ in range(2):
+        iv = create(client, fake, type="coding", difficulty="easy").json()
+        fake.json_replies = [{**PLAN, "coding_problem": None}]
+        fake.replies = ["Let's code."]
+        with client.websocket_connect(f"/api/interviews/{iv['id']}/ws") as ws:
+            ws.receive_json()
+            ws.send_json({"type": "start"})
+            msgs = drain_turn(ws)
+        problem = next(m for m in msgs if m["type"] == "problem")["problem"]
+        assert problem["source"] == "bank"
+        assert problem["starters"]["go"].startswith("func ")
+        seen.append(problem["id"])
+        with app.state.db.session_factory() as db:
+            assert db.get(Interview, iv["id"]).plan["coding_problem_fallback"]
+    assert seen[0] != seen[1]

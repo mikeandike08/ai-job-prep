@@ -114,26 +114,8 @@ JSON: dict[str, dict[str, Any]] = {
         "education": [],
     },
     "InterviewPlan": {
-        "coding_problem": {
-            "title": "Merge booking intervals",
-            "statement": "Given a list of bookings as [start, end) pairs, return the minimal "
-            "list of non-overlapping intervals that covers the same times, sorted by start.",
-            "examples": [
-                {
-                    "input": "[[1,3],[2,6],[8,10]]",
-                    "output": "[[1,6],[8,10]]",
-                    "explanation": "[1,3] and [2,6] overlap.",
-                },
-                {
-                    "input": "[[1,4],[4,5]]",
-                    "output": "[[1,4],[4,5]]",
-                    "explanation": "Touching half-open intervals don't overlap.",
-                },
-            ],
-            "constraints": ["0 <= n <= 10^5", "start < end"],
-            "hints": ["Sort by start first.", "Track the current merged interval."],
-            "expected_approach": "Sort, then sweep: O(n log n) time, O(n) space.",
-        },
+        # Deliberately invalid (no tests), so demo mode exercises the bank fallback.
+        "coding_problem": None,
         "interviewer_first_name": "Sam",
         "focus_competencies": ["ownership", "technical depth"],
         "sections": [

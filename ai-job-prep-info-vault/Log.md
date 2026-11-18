@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (code editor PR 2)
+- Problems: language-neutral spec, starters for 6 languages generated from it, validated generated problems with bank fallback, and a 24-problem curated bank with every reference verified in CI. See [[Code Editor]] § PR 2. Browser check: a hard bank problem (edit distance) loaded with a Python stub; switching to Java swapped in the correct `editDistance(String a, String b)` stub.
+
 ## 2026-11-18 (code editor PR 1)
 - Built the editor and interviewer integration: coding type and option, problem in the plan, CodeMirror split room, change-only code snapshots, base persona v2, rubric v2, final code on the report. See [[Code Editor]] § As built. Verified in the browser: real CodeMirror (highlighting, indent), the code snapshot reached the interviewer, and the layout holds at 508 px.
 
