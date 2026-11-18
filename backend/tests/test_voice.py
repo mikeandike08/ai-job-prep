@@ -179,3 +179,98 @@ def test_transcribe_without_recording_and_errors(client, fake, stt):
     empty = {"file": ("a.webm", b"", "audio/webm")}
     assert client.post(f"/api/interviews/{iv['id']}/transcribe", files=empty).status_code == 400
     assert client.post("/api/interviews/nope/transcribe", files=files).status_code == 404
+
+
+async def test_install_downloads_archive_without_git(tmp_path, monkeypatch):
+    """Kokoro source comes from the release zip (no git); install steps use the given uv."""
+    import io
+    import zipfile
+
+    import jobprep.voice.kokoro as k
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("Kokoro-FastAPI-0.10.0/pyproject.toml", "[project]\nname='k'\n")
+    archive = buf.getvalue()
+
+    class FakeHttp:
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url):
+            assert url == k.ARCHIVE_URL
+            return httpx.Response(200, content=archive, request=httpx.Request("GET", url))
+
+    ran: list[list[str]] = []
+
+    class Proc:
+        returncode = 0
+
+        async def communicate(self):
+            return b"", b""
+
+    async def fake_exec(*cmd, **_):
+        ran.append(list(cmd))
+        return Proc()
+
+    monkeypatch.setattr(k.httpx, "AsyncClient", FakeHttp)
+    monkeypatch.setattr(k.asyncio, "create_subprocess_exec", fake_exec)
+    svc = k.KokoroService(tmp_path / "svc" / "kokoro", uv="/opt/bundled/uv")
+    monkeypatch.setattr(svc, "uv_available", lambda: True)
+    msgs = [m async for m in svc.install()]
+    assert (tmp_path / "svc" / "kokoro" / "pyproject.toml").is_file()
+    assert msgs[0].startswith("Downloading Kokoro") and msgs[-1] == "Voice installed."
+    assert all(cmd[0] == "/opt/bundled/uv" for cmd in ran)
+    assert "--no-install-package" in ran[0] and "pyopenjtalk" in ran[0]
+
+
+def test_serves_built_frontend(tmp_path, secrets):
+    from fastapi.testclient import TestClient
+
+    from jobprep.config import Settings
+    from jobprep.main import create_app
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>app</html>")
+    (dist / "assets" / "app.js").write_text("js")
+    (dist / "favicon.svg").write_text("svg")
+    settings = Settings(data_dir=tmp_path / "data", static_dir=dist)
+    with TestClient(create_app(settings, secrets=secrets)) as c:
+        assert c.get("/").text == "<html>app</html>"
+        assert c.get("/interviews/abc/report").text == "<html>app</html>"  # SPA fallback
+        assert c.get("/assets/app.js").text == "js"
+        assert c.get("/favicon.svg").text == "svg"
+        assert c.get("/api/health").json()["status"] == "ok"
+        assert c.get("/api/nope").status_code == 404
+        assert c.get("/../../etc/passwd").text == "<html>app</html>"
+
+
+def test_shutdown_hook_requires_token(tmp_path, secrets):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from jobprep.config import Settings
+    from jobprep.main import create_app
+
+    app = create_app(Settings(data_dir=tmp_path / "d", shutdown_token="t0k"), secrets=secrets)
+    server = SimpleNamespace(should_exit=False)
+    app.state.server = server
+    with TestClient(app) as c:
+        assert c.post("/api/system/shutdown").status_code == 403
+        assert (
+            c.post("/api/system/shutdown", headers={"X-Shutdown-Token": "bad"}).status_code == 403
+        )
+        assert server.should_exit is False
+        assert c.post("/api/system/shutdown", headers={"X-Shutdown-Token": "t0k"}).json()["ok"]
+        assert server.should_exit is True
+    plain = create_app(Settings(data_dir=tmp_path / "e"), secrets=secrets)
+    with TestClient(plain) as c:
+        assert c.post("/api/system/shutdown").status_code in (404, 405)

@@ -22,6 +22,7 @@ dependencies = [
 
 [project.scripts]
 jobprep = "jobprep.main:run"
+jobprep-serve = "jobprep.main:serve"
 
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]

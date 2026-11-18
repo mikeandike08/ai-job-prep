@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,7 +31,7 @@ from jobprep.deps import KeyValidator, ensure_default_user
 from jobprep.llm.base import LLMError
 from jobprep.llm.routing import ProviderFactory
 from jobprep.llm.types import HealthStatus
-from jobprep.secrets import KeyringStore, SecretStore
+from jobprep.secrets import FileStore, KeyringStore, SecretStore
 from jobprep.voice.kokoro import KokoroService
 from jobprep.voice.stt import WhisperTranscriber
 
@@ -50,7 +51,12 @@ def create_app(
     key_validator: KeyValidator | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
-    secrets = secrets or KeyringStore(settings.keyring_service)
+    if secrets is None:
+        secrets = (
+            FileStore(settings.data_dir / "secrets.json")
+            if settings.secrets_backend == "file"
+            else KeyringStore(settings.keyring_service)
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -74,7 +80,9 @@ def create_app(
         log.warning("JOBPREP_DEMO_LLM is on: all LLM tasks return canned demo output")
         app.state.providers.register("anthropic", DemoProvider())
     app.state.key_validator = key_validator or validate_anthropic_key
-    app.state.kokoro = KokoroService(settings.kokoro_dir, external_url=settings.kokoro_url)
+    app.state.kokoro = KokoroService(
+        settings.kokoro_dir, external_url=settings.kokoro_url, uv=settings.uv_path
+    )
     app.state.stt = WhisperTranscriber(settings.whisper_dir, settings.whisper_model)
 
     app.add_middleware(
@@ -99,12 +107,66 @@ def create_app(
     app.include_router(voice.router)
     app.include_router(data.router)
     app.include_router(usage.router)
+
+    if settings.shutdown_token:
+        import secrets as _secrets
+
+        from fastapi import Header, HTTPException
+
+        @app.post("/api/system/shutdown", include_in_schema=False)
+        async def shutdown(x_shutdown_token: str = Header(default="")) -> dict[str, bool]:
+            if not _secrets.compare_digest(x_shutdown_token, settings.shutdown_token or ""):
+                raise HTTPException(403)
+            server = getattr(app.state, "server", None)
+            if server is not None:
+                server.should_exit = True  # graceful: lifespan stops Kokoro
+            return {"ok": True}
+
+    if settings.static_dir and (settings.static_dir / "index.html").is_file():
+        mount_frontend(app, settings.static_dir)
     return app
 
 
+def mount_frontend(app: FastAPI, static_dir: Path) -> None:
+    """Serve the built single-page app; unknown non-API paths return index.html."""
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    index = static_dir / "index.html"
+    app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            from fastapi import HTTPException
+
+            raise HTTPException(404)
+        candidate = (static_dir / path).resolve()
+        if path and candidate.is_file() and static_dir.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(index)
+
+
 def run() -> None:
-    """`uv run jobprep`: start the dev server."""
+    """`uv run jobprep`: start the dev server (auto-reload)."""
     import uvicorn
 
     s = get_settings()
     uvicorn.run("jobprep.main:create_app", factory=True, host=s.host, port=s.port, reload=True)
+
+
+def serve() -> None:
+    """`jobprep-serve`: production server for the desktop app and Docker (no reload)."""
+    import argparse
+
+    import uvicorn
+
+    s = get_settings()
+    parser = argparse.ArgumentParser(prog="jobprep-serve")
+    parser.add_argument("--host", default=s.host)
+    parser.add_argument("--port", type=int, default=s.port)
+    args = parser.parse_args()
+    app = create_app()
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="info"))
+    app.state.server = server
+    server.run()

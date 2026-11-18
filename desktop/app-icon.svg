@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="224" fill="#3b5bdb"/>
+  <!-- speech bubble -->
+  <path d="M232 300c0-44 36-80 80-80h400c44 0 80 36 80 80v300c0 44-36 80-80 80H470l-130 110v-110h-28c-44 0-80-36-80-80z" fill="#ffffff"/>
+  <!-- code brackets -->
+  <path d="M430 370l-90 80 90 80" fill="none" stroke="#3b5bdb" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M594 370l90 80-90 80" fill="none" stroke="#3b5bdb" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
