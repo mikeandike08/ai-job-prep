@@ -32,3 +32,6 @@ Status legend: ❓ open · ✅ answered (the answer is moved into the relevant n
 14. ✅ Create GitHub issues and milestones. → [[Roadmap]]
 15. ✅ Owner has a **Team** plan. Linking is explained in [[Cost and Free Model Options]].
 16. ✅ Build the provider layer, with a free local mode later. → [[ADR-006 LLM Provider Layer]]
+
+## Asked 2026-11-18 (accounts and hosting)
+See [[Accounts and Hosting]] § Questions for the owner: audience (A/B/C), hosting budget, auth provider, holding PII (recordings), domain, and repo or release visibility (which also unblocks auto-updates).
