@@ -242,7 +242,7 @@ def test_serves_built_frontend(tmp_path, secrets):
     (dist / "assets" / "app.js").write_text("js")
     (dist / "favicon.svg").write_text("svg")
     settings = Settings(data_dir=tmp_path / "data", static_dir=dist)
-    with TestClient(create_app(settings, secrets=secrets)) as c:
+    with TestClient(create_app(settings, secrets=secrets), base_url="http://localhost") as c:
         assert c.get("/").text == "<html>app</html>"
         assert c.get("/interviews/abc/report").text == "<html>app</html>"  # SPA fallback
         assert c.get("/assets/app.js").text == "js"
@@ -263,7 +263,7 @@ def test_shutdown_hook_requires_token(tmp_path, secrets):
     app = create_app(Settings(data_dir=tmp_path / "d", shutdown_token="t0k"), secrets=secrets)
     server = SimpleNamespace(should_exit=False)
     app.state.server = server
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://localhost") as c:
         assert c.post("/api/system/shutdown").status_code == 403
         assert (
             c.post("/api/system/shutdown", headers={"X-Shutdown-Token": "bad"}).status_code == 403
@@ -272,5 +272,5 @@ def test_shutdown_hook_requires_token(tmp_path, secrets):
         assert c.post("/api/system/shutdown", headers={"X-Shutdown-Token": "t0k"}).json()["ok"]
         assert server.should_exit is True
     plain = create_app(Settings(data_dir=tmp_path / "e"), secrets=secrets)
-    with TestClient(plain) as c:
+    with TestClient(plain, base_url="http://localhost") as c:
         assert c.post("/api/system/shutdown").status_code in (404, 405)
