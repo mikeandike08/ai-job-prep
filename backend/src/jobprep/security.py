@@ -64,8 +64,14 @@ class LocalOnlyMiddleware:
         *,
         extra_hosts: Iterable[str] = (),
         extra_origins: Iterable[str] = (),
+        hsts: bool = False,
     ) -> None:
         self.app = app
+        self.base_headers = list(BASE_HEADERS)
+        if hsts:  # hosted over HTTPS
+            self.base_headers.append(
+                (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
+            )
         self.hosts = {*LOOPBACK_HOSTS, *(h.lower() for h in extra_hosts)}
         self.origins = {o.rstrip("/").lower() for o in extra_origins}
 
@@ -105,7 +111,7 @@ class LocalOnlyMiddleware:
 
         async def send_with_headers(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":
-                extra = list(BASE_HEADERS)
+                extra = list(self.base_headers)
                 if not is_api:
                     extra.append((b"content-security-policy", CSP.encode()))
                 message = {**message, "headers": [*message.get("headers", []), *extra]}

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from jobprep.api.interviews import _owned
 from jobprep.db.base import new_id
 from jobprep.db.models import Persona, Resume, UserSettings
-from jobprep.deps import CurrentUser, DbSession
+from jobprep.deps import CurrentUser, DbSession, LocalOnly
 from jobprep.voice.kokoro import KokoroService, VoiceServiceError
 from jobprep.voice.stt import Transcriber, vocabulary_prompt
 
@@ -67,6 +67,11 @@ def _voice_error(e: VoiceServiceError) -> HTTPException:
 
 @router.get("/api/voice/status")
 async def voice_status(request: Request) -> VoiceStatus:
+    if request.app.state.settings.hosted:
+        # The hosted app doesn't run voice engines on the server (answers are typed for now).
+        return VoiceStatus(tts_installed=False, tts_running=False, tts_managed=False,
+                           tts_detail="Not available on the hosted app.",
+                           stt_downloaded=False, stt_model="")  # fmt: skip
     k = await _kokoro(request).status()
     stt = _stt(request)
     return VoiceStatus(
@@ -79,7 +84,7 @@ async def voice_status(request: Request) -> VoiceStatus:
     )
 
 
-@router.post("/api/voice/install")
+@router.post("/api/voice/install", dependencies=[LocalOnly])
 async def install(request: Request) -> StreamingResponse:
     """Install Kokoro + download the Whisper model, streaming progress as NDJSON."""
     kokoro, stt = _kokoro(request), _stt(request)
@@ -104,7 +109,7 @@ async def install(request: Request) -> StreamingResponse:
     return StreamingResponse(gen(), media_type="application/x-ndjson")
 
 
-@router.post("/api/voice/start")
+@router.post("/api/voice/start", dependencies=[LocalOnly])
 async def start(request: Request) -> VoiceStatus:
     try:
         await _kokoro(request).ensure_running()
@@ -113,7 +118,7 @@ async def start(request: Request) -> VoiceStatus:
     return await voice_status(request)
 
 
-@router.get("/api/voice/voices")
+@router.get("/api/voice/voices", dependencies=[LocalOnly])
 async def voices(request: Request) -> list[dict[str, str | None]]:
     try:
         vs = await _kokoro(request).voices()
@@ -124,7 +129,7 @@ async def voices(request: Request) -> list[dict[str, str | None]]:
     return [{"id": v.id, "grade": v.grade} for v in vs]
 
 
-@router.post("/api/voice/speak")
+@router.post("/api/voice/speak", dependencies=[LocalOnly])
 async def speak(body: SpeakIn, request: Request, db: DbSession, user: CurrentUser) -> Response:
     row = db.get(UserSettings, user.id)
     voice = body.voice or (row.voice if row else "af_heart")
@@ -160,7 +165,7 @@ def set_voice_settings(body: VoiceSettings, db: DbSession, user: CurrentUser) ->
     return body
 
 
-@router.post("/api/interviews/{iv_id}/transcribe")
+@router.post("/api/interviews/{iv_id}/transcribe", dependencies=[LocalOnly])
 async def transcribe(
     iv_id: str, file: UploadFile, request: Request, db: DbSession, user: CurrentUser
 ) -> TranscriptOut:

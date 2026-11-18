@@ -153,6 +153,7 @@ async def ensure_persona(
     db.add(p)
     record_usage(
         db,
+        user_id=user.id,
         task="persona_build",
         provider=provider.name,
         model=built.model,
@@ -180,7 +181,7 @@ async def build(
 ) -> PersonaOut:
     job = _owned_job(db, user, job_id)
     p = await ensure_persona(
-        db, user, job, providers, export_dir=request.app.state.settings.personas_dir
+        db, user, job, providers, export_dir=request.app.state.settings.persona_export_dir
     )
     return _persona_out(p)
 
@@ -197,5 +198,6 @@ def edit_persona(
     p.research_sources = extract_sources(body.content_md) or p.research_sources
     p.user_edited = True
     db.commit()
-    _export(request.app.state.settings.personas_dir, job, p)
+    if request.app.state.settings.persona_export_dir is not None:
+        _export(request.app.state.settings.persona_export_dir, job, p)
     return _persona_out(p)

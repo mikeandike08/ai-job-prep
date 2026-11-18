@@ -59,7 +59,11 @@ def _month(dt: datetime) -> str:
 
 @router.get("/api/usage/summary")
 def summary(db: DbSession, user: CurrentUser) -> UsageSummary:
-    rows = list(db.scalars(select(LLMUsage).order_by(LLMUsage.created_at)))
+    rows = list(
+        db.scalars(
+            select(LLMUsage).where(LLMUsage.user_id == user.id).order_by(LLMUsage.created_at)
+        )
+    )
     months: dict[str, list[float]] = defaultdict(lambda: [0.0, 0])
     tasks: dict[str, list[float]] = defaultdict(lambda: [0.0, 0])
     for r in rows:

@@ -265,6 +265,21 @@ export class ApiError extends Error {
   }
 }
 
+export const UNAUTHORIZED_EVENT = 'jobprep:unauthorized'
+
+export interface Account {
+  id: string
+  name: string
+  email: string | null
+}
+
+/** `local`: the desktop app or your own Docker (no sign-in). `hosted`: accounts. */
+export interface Me {
+  mode: 'local' | 'hosted'
+  signup_open: boolean
+  user: Account | null
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData
   const res = await fetch(path, {
@@ -279,12 +294,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // non-JSON error body; keep the generic message
     }
+    // A session that ended (signed out elsewhere, expired): let the app show sign-in.
+    if (res.status === 401 && !path.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+    }
     throw new ApiError(res.status, message)
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
 }
 
 export const api = {
+  me: () => request<Me>('/api/auth/me'),
+  signup: (email: string, password: string) =>
+    request<Me>('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  login: (email: string, password: string) =>
+    request<Me>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  deleteAccount: (password: string) =>
+    request<void>('/api/auth/account', { method: 'DELETE', body: JSON.stringify({ password }) }),
   health: () => request<Health>('/api/health'),
   apiKeyStatus: () => request<ApiKeyStatus>('/api/settings/api-key'),
   setApiKey: (apiKey: string) =>

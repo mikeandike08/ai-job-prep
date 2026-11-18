@@ -43,6 +43,7 @@ Full detail: [[Requirements]]
 - [[ADR-007 Local Voice Services]] — how Kokoro and Whisper are installed and run (native, pinned, localhost)
 - [[ADR-009 Local Security]] — DNS-rebinding/cross-site protections, CSP
 - [[ADR-010 Auto-updates]] — signed Tauri updates, ask-then-restart, parent watchdog
+- [[ADR-011 Hosted Mode]] — accounts, per-user encrypted keys, tenant isolation, Fly deploy
 - [[ADR-008 Desktop Packaging]] — Tauri launcher + bundled uv, Docker, release pipeline
 
 ### Research

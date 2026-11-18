@@ -177,6 +177,7 @@ async def create_report(
     db.add(report)
     record_usage(
         db,
+        user_id=user.id,
         task="grade_report",
         provider=provider.name,
         model=result.model,

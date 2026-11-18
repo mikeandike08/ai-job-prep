@@ -59,13 +59,14 @@ def test_usage_summary_and_budget(app, client, fake):
 
     iv = run_interview(app, client, fake)
     with app.state.db.session_factory() as db:
+        uid = db.get(Interview, iv["id"]).user_id
         db.add_all([
-            LLMUsage(task="interviewer_turn", provider="anthropic", model="m", cost_usd=0.30,
-                     interview_id=iv["id"]),
-            LLMUsage(task="grade_report", provider="anthropic", model="m", cost_usd=0.20,
-                     interview_id=iv["id"]),
-            LLMUsage(task="interviewer_turn", provider="ollama", model="q", cost_usd=0.0,
-                     created_at=datetime.now(UTC) - timedelta(days=40)),
+            LLMUsage(user_id=uid, task="interviewer_turn", provider="anthropic", model="m",
+                     cost_usd=0.30, interview_id=iv["id"]),
+            LLMUsage(user_id=uid, task="grade_report", provider="anthropic", model="m",
+                     cost_usd=0.20, interview_id=iv["id"]),
+            LLMUsage(user_id=uid, task="interviewer_turn", provider="ollama", model="q",
+                     cost_usd=0.0, created_at=datetime.now(UTC) - timedelta(days=40)),
         ])  # fmt: skip
         db.get(Interview, iv["id"]).cost_usd = 0.5
         db.commit()

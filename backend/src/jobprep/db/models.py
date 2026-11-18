@@ -26,6 +26,29 @@ def _user_fk() -> Mapped[str]:
 class User(IdMixin, Base):
     __tablename__ = "users"
     name: Mapped[str] = mapped_column(String(200), default="Me")
+    # Hosted mode only (local mode has one user with neither).
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = _created()
+
+
+class AuthSession(IdMixin, Base):
+    """A signed-in browser (hosted mode). Only a SHA-256 of the cookie token is stored."""
+
+    __tablename__ = "auth_sessions"
+    user_id: Mapped[str] = _user_fk()
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+
+
+class UserSecret(IdMixin, Base):
+    """A user's own API key (hosted mode), encrypted with the server's secret key."""
+
+    __tablename__ = "user_secrets"
+    user_id: Mapped[str] = _user_fk()
+    name: Mapped[str] = mapped_column(String(64))
+    ciphertext: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
 
 
@@ -130,6 +153,10 @@ class Report(IdMixin, Base):
 
 class LLMUsage(IdMixin, Base):
     __tablename__ = "llm_usage"
+    # Nullable only for rows recorded before accounts (migration 0009 backfills them).
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     interview_id: Mapped[str | None] = mapped_column(
         ForeignKey("interviews.id", ondelete="SET NULL"), index=True
     )

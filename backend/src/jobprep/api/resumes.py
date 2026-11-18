@@ -80,6 +80,7 @@ async def upload(
     db.add(r)
     record_usage(
         db,
+        user_id=user.id,
         task="resume_parse",
         provider=provider.name,
         model=result.model,
