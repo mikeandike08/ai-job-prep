@@ -39,6 +39,7 @@ class VoiceSettings(BaseModel):
     speech_speed: float = Field(default=1.0, ge=0.5, le=2.0)
     stt_mode: Literal["auto", "push_to_talk"] = "auto"
     record_audio_default: bool = False
+    review_transcript: bool = False
 
 
 class SpeakIn(BaseModel):
@@ -144,6 +145,7 @@ def get_voice_settings(db: DbSession, user: CurrentUser) -> VoiceSettings:
         speech_speed=row.speech_speed,
         stt_mode=row.stt_mode,  # type: ignore[arg-type]
         record_audio_default=row.record_audio_default,
+        review_transcript=row.review_transcript,
     )
 
 
@@ -153,6 +155,7 @@ def set_voice_settings(body: VoiceSettings, db: DbSession, user: CurrentUser) ->
     assert row is not None
     row.voice, row.speech_speed = body.voice, body.speech_speed
     row.stt_mode, row.record_audio_default = body.stt_mode, body.record_audio_default
+    row.review_transcript = body.review_transcript
     db.commit()
     return body
 

@@ -216,6 +216,7 @@ export interface VoiceSettings {
   speech_speed: number
   stt_mode: 'auto' | 'push_to_talk'
   record_audio_default: boolean
+  review_transcript: boolean
 }
 
 export interface VoiceOption {

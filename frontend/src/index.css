@@ -386,6 +386,17 @@ textarea.mono {
   bottom: 0;
   background: var(--bg);
   padding: 8px 0;
+  flex-wrap: wrap;
+}
+
+.composer textarea {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.composer-note {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 @media (max-width: 600px) {

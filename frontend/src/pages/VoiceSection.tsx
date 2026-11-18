@@ -161,6 +161,14 @@ export function VoiceSection() {
             />
             Save recordings of my answers by default (kept on this computer only)
           </label>
+          <label className="row center small">
+            <input
+              type="checkbox"
+              checked={settings.review_transcript}
+              onChange={(e) => void save({ ...settings, review_transcript: e.target.checked })}
+            />
+            Let me review and edit each spoken answer before it’s sent
+          </label>
           {saved && <span className="ok-text small">Saved</span>}
         </div>
       )}

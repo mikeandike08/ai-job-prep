@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (review transcript)
+- New voice setting "Let me review and edit each spoken answer before it's sent" (migration 0007). The transcript waits in the composer; Send keeps the recording, Record again discards it. See [[Voice Pipeline]].
+
 ## 2026-11-18 (security hardening)
 - Host allow-list, Origin checks for WebSockets and writes, security headers, CSP. Verified against the production build in the browser. See [[ADR-009 Local Security]].
 
