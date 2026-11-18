@@ -72,7 +72,15 @@ export interface Persona {
   created_at: string
 }
 
-export type InterviewType = 'behavioral' | 'technical' | 'both'
+export type InterviewType = 'behavioral' | 'technical' | 'both' | 'coding'
+export type CodeLanguage = 'python' | 'javascript' | 'typescript' | 'java' | 'cpp' | 'go'
+
+export interface CodingProblem {
+  title: string
+  statement: string
+  examples: { input: string; output: string; explanation: string }[]
+  constraints: string[]
+}
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
 export interface Interview {
@@ -85,6 +93,8 @@ export interface Interview {
   planned_minutes: number
   status: 'setup' | 'live' | 'completed' | 'abandoned'
   record_audio: boolean
+  include_coding: boolean
+  problem: CodingProblem | null
   cost_usd: number
   report_score: number | null
   report_partial: boolean | null
@@ -98,6 +108,8 @@ export interface Turn {
   speaker: 'interviewer' | 'candidate'
   text: string
   created_at: string
+  code_snapshot?: string | null
+  code_language?: CodeLanguage | null
 }
 
 export interface Clock {
@@ -112,6 +124,7 @@ export interface InterviewIn {
   difficulty: Difficulty
   planned_minutes: number
   record_audio?: boolean
+  include_coding?: boolean
 }
 
 export type Preset = 'best' | 'hybrid' | 'free'
@@ -159,6 +172,7 @@ export interface Report {
   summary: string
   question_notes: { question: string; note: string }[]
   next_focus: string[]
+  final_code: { language: string; code: string } | null
   provider: string
   model: string
   partial: boolean

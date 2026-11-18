@@ -6,6 +6,7 @@ const TYPES: { value: InterviewType; label: string; hint: string }[] = [
   { value: 'behavioral', label: 'Behavioral', hint: 'Past experiences, STAR stories' },
   { value: 'technical', label: 'Technical', hint: 'Your work, the stack, design (spoken)' },
   { value: 'both', label: 'Both', hint: 'A mix, like most real loops' },
+  { value: 'coding', label: 'Coding', hint: 'Solve a problem in a shared editor' },
 ]
 const LENGTHS = [15, 30, 45, 60]
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
@@ -26,6 +27,7 @@ export function NewInterview() {
   const [difficulty, setDifficulty] = useState<Difficulty>('medium')
   const [hasResume, setHasResume] = useState(true)
   const [record, setRecord] = useState(false)
+  const [includeCoding, setIncludeCoding] = useState(false)
   const [voiceReady, setVoiceReady] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -66,6 +68,7 @@ export function NewInterview() {
         difficulty,
         planned_minutes: minutes,
         record_audio: voiceReady && record,
+        include_coding: (type === 'technical' || type === 'both') && includeCoding,
       })
       navigate(`/interviews/${iv.id}`)
     } catch (err) {
@@ -157,7 +160,10 @@ export function NewInterview() {
                 name="type"
                 value={t.value}
                 checked={type === t.value}
-                onChange={() => setType(t.value)}
+                onChange={() => {
+                  setType(t.value)
+                  if (t.value === 'coding' && minutes < 30) setMinutes(45)
+                }}
               />
               <strong>{t.label}</strong>
               <span className="muted small">{t.hint}</span>
@@ -168,7 +174,7 @@ export function NewInterview() {
           <div className="field">
             <label htmlFor="length">Length</label>
             <select id="length" value={minutes} onChange={(e) => setMinutes(+e.target.value)}>
-              {LENGTHS.map((m) => (
+              {LENGTHS.filter((m) => type !== 'coding' || m >= 30).map((m) => (
                 <option key={m} value={m}>
                   {m} minutes
                 </option>
@@ -190,6 +196,19 @@ export function NewInterview() {
             </select>
           </div>
         </div>
+        {(type === 'technical' || type === 'both') && (
+          <label className="row center small">
+            <input
+              type="checkbox"
+              checked={includeCoding}
+              onChange={(e) => {
+                setIncludeCoding(e.target.checked)
+                if (e.target.checked && minutes < 30) setMinutes(45)
+              }}
+            />
+            Include a coding problem (shared editor; about 40% of the time)
+          </label>
+        )}
         {voiceReady && (
           <label className="row center small">
             <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />

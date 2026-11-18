@@ -68,12 +68,15 @@ class Interview(IdMixin, Base):
     job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     resume_id: Mapped[str | None] = mapped_column(ForeignKey("resumes.id", ondelete="SET NULL"))
     persona_id: Mapped[str | None] = mapped_column(ForeignKey("personas.id", ondelete="SET NULL"))
-    type: Mapped[str] = mapped_column(String(16))  # behavioral | technical | both
+    type: Mapped[str] = mapped_column(String(16))  # behavioral | technical | both | coding
     difficulty: Mapped[str] = mapped_column(String(16))  # easy | medium | hard
     planned_minutes: Mapped[int] = mapped_column(Integer)  # 15 | 30 | 45 | 60
     status: Mapped[str] = mapped_column(String(16), default="setup")
     record_audio: Mapped[bool] = mapped_column(Boolean, default=False)
     plan: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Coding: a problem section on technical/both, or the whole "coding" type.
+    include_coding: Mapped[bool] = mapped_column(Boolean, default=False)
+    problem: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # what the candidate sees
     provider: Mapped[str | None] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(100))
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
@@ -94,6 +97,10 @@ class InterviewTurn(IdMixin, Base):
     # byte-identically (prompt caching). Never shown to the user.
     app_note: Mapped[str | None] = mapped_column(String(500))
     audio_path: Mapped[str | None] = mapped_column(String(1024))
+    # Editor contents sent with a candidate turn (only when changed since the last one).
+    code_snapshot: Mapped[str | None] = mapped_column(Text)
+    code_language: Mapped[str | None] = mapped_column(String(16))
+    run_result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = _created()
 
 

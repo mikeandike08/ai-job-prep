@@ -9,6 +9,12 @@ Status legend: ❓ open · ✅ answered (the answer is moved into the relevant n
 - ✅ **Development model access:** free mode moved into **M1** (#26, #27). **M0 still builds with Claude**, and the owner will get their own access. ⚠️ A Claude *subscription* (Pro) doesn't include API access, so it needs a Console account with prepaid credits (or Max, which includes $100/month). → [[Cost and Free Model Options]]
 - ✅ **Docker optional:** yes. The services run natively → [[ADR-007 Local Voice Services]]
 
+## Code editor (2026-11-18) → [[Code Editor]]
+- ✅ Run Python + JS/TS sandboxed in the browser; other languages are editor + review
+- ✅ Problems: tailored by Claude and validated, with a curated bank as fallback
+- ✅ Languages: Python, JS/TS, Java, C++, Go
+- ✅ Format: a coding option on technical/both, plus a new "Coding" type
+
 ## Answered 2026-11-17
 1. ✅ API key, not subscription login. → [[ADR-002 Claude Auth Model]]
 2. ✅ No MCP needed to call Claude.

@@ -181,6 +181,16 @@ export function ReportPage() {
             </section>
           )}
 
+          {report.final_code && (
+            <details className="card stack-sm">
+              <summary>
+                <strong>Your final code</strong>{' '}
+                <span className="muted small">({report.final_code.language})</span>
+              </summary>
+              <pre className="code-view">{report.final_code.code}</pre>
+            </details>
+          )}
+
           {report.question_notes.length > 0 && (
             <section className="card stack-sm" aria-labelledby="notes-heading">
               <h2 id="notes-heading">Question by question</h2>

@@ -2,18 +2,23 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, use
 import { Link, useParams } from 'react-router'
 import {
   type Clock,
+  type CodeLanguage,
+  type CodingProblem,
   type Interview,
   type Turn,
   type VoiceSettings,
   api,
   interviewSocketUrl,
 } from '../api/client'
+import { starterCode } from '../components/codeLanguages'
+import { ProblemPanel } from '../components/ProblemPanel'
 import { useRecorder } from '../voice/useRecorder'
 import { useSpeechQueue } from '../voice/useSpeechQueue'
 
 type ServerMsg =
   | { type: 'history'; interview: Interview; turns: Turn[]; clock: Clock | null }
   | { type: 'status'; message: string }
+  | { type: 'problem'; problem: CodingProblem }
   | { type: 'delta'; text: string }
   | { type: 'sentence'; text: string }
   | { type: 'turn'; turn: Turn; clock: Clock }
@@ -34,6 +39,28 @@ export function InterviewRoom() {
   const [clock, setClock] = useState<Clock | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+
+  // Coding
+  const [problem, setProblem] = useState<CodingProblem | null>(null)
+  const [codeLang, setCodeLang] = useState<CodeLanguage>('python')
+  const [code, setCode] = useState('')
+  const [lastSent, setLastSent] = useState<{ lang: CodeLanguage; code: string } | null>(null)
+  const storageKey = `jobprep.code.${id}`
+  const coding = !!interview?.include_coding
+  const codeDirty =
+    coding &&
+    code.trim() !== '' &&
+    code.trim() !== starterCode(codeLang).trim() &&
+    (lastSent?.code !== code || lastSent?.lang !== codeLang)
+
+  useEffect(() => {
+    if (!coding) return
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ lang: codeLang, code }))
+    } catch {
+      // storage unavailable: the editor still works, it just won't survive a reload
+    }
+  }, [coding, storageKey, codeLang, code])
 
   // Voice
   const [voiceReady, setVoiceReady] = useState(false)
@@ -70,14 +97,24 @@ export function InterviewRoom() {
   const sendAnswer = useCallback(
     (text: string, audioRef: string | null = null) => {
       setError(null)
+      const withCode = codeDirty ? { language: codeLang, content: code } : null
+      if (!text && !withCode) return
       setTurns((t) => [
         ...t,
-        { seq: t.length, speaker: 'candidate', text, created_at: new Date().toISOString() },
+        {
+          seq: t.length,
+          speaker: 'candidate',
+          text,
+          created_at: new Date().toISOString(),
+          code_snapshot: withCode?.content ?? null,
+          code_language: withCode?.language ?? null,
+        },
       ])
+      if (withCode) setLastSent({ lang: codeLang, code })
       setPhase('interviewer')
-      send({ type: 'answer', text, audio_ref: audioRef })
+      send({ type: 'answer', text, audio_ref: audioRef, code: withCode })
     },
-    [send],
+    [send, codeDirty, codeLang, code],
   )
 
   const onAudio = useCallback(
@@ -96,7 +133,9 @@ export function InterviewRoom() {
     [id, sendAnswer],
   )
 
-  const mic = useRecorder(voiceSettings?.stt_mode ?? 'auto', onAudio)
+  // While coding, hands-free listening would cut people off mid-thought: use click-to-talk.
+  const micMode = coding ? 'push_to_talk' : (voiceSettings?.stt_mode ?? 'auto')
+  const mic = useRecorder(micMode, onAudio)
 
   useEffect(() => {
     const socket = new WebSocket(interviewSocketUrl(id))
@@ -108,6 +147,21 @@ export function InterviewRoom() {
           setInterview(msg.interview)
           setTurns(msg.turns)
           setClock(msg.clock)
+          setProblem(msg.interview.problem)
+          if (msg.interview.include_coding) {
+            const last = [...msg.turns].reverse().find((t) => t.code_snapshot != null)
+            let saved: { lang: CodeLanguage; code: string } | null = null
+            try {
+              saved = JSON.parse(localStorage.getItem(`jobprep.code.${id}`) ?? 'null')
+            } catch {
+              saved = null
+            }
+            const lang = saved?.lang ?? last?.code_language ?? 'python'
+            setCodeLang(lang)
+            setCode(saved?.code ?? last?.code_snapshot ?? starterCode(lang))
+            if (last?.code_snapshot != null)
+              setLastSent({ lang: last.code_language ?? 'python', code: last.code_snapshot })
+          }
           const done = ['completed', 'abandoned'].includes(msg.interview.status)
           const last = msg.turns.at(-1)
           setPhase(
@@ -124,6 +178,9 @@ export function InterviewRoom() {
         case 'status':
           setStatus(msg.message)
           setPhase('interviewer')
+          break
+        case 'problem':
+          setProblem(msg.problem)
           break
         case 'delta':
           setStatus(null)
@@ -165,12 +222,12 @@ export function InterviewRoom() {
       voiceOn &&
       !typing &&
       canAnswer &&
-      voiceSettings?.stt_mode === 'auto' &&
+      micMode === 'auto' &&
       mic.state === 'idle'
     ) {
       void mic.start()
     }
-  }, [voiceOn, typing, canAnswer, voiceSettings?.stt_mode, mic])
+  }, [voiceOn, typing, canAnswer, micMode, mic])
 
   useEffect(() => {
     if (phase === 'ended' || phase === 'closed') {
@@ -183,6 +240,18 @@ export function InterviewRoom() {
     setError(null)
     setPhase('interviewer')
     send({ type: 'start' })
+  }
+
+  function changeLanguage(lang: CodeLanguage) {
+    // Swap the starter comment if they haven't written anything yet.
+    if (code.trim() === starterCode(codeLang).trim()) setCode(starterCode(lang))
+    setCodeLang(lang)
+  }
+
+  function sendCodeUpdate() {
+    if (phase !== 'candidate' || !codeDirty) return
+    mic.cancel()
+    sendAnswer('')
   }
 
   function submit(e?: FormEvent) {
@@ -224,7 +293,10 @@ export function InterviewRoom() {
   const showText = !voiceOn || captions
   const voiceAnswering = voiceOn && !typing
 
+  const showPanel = coding && phase !== 'connecting' && phase !== 'ready'
+
   return (
+    <div className={showPanel ? 'room-split' : undefined}>
     <div className="room">
       <header className="room-head">
         <div>
@@ -277,7 +349,12 @@ export function InterviewRoom() {
           ) : (
             <div key={`${t.seq}-${t.speaker}`} className={`bubble ${t.speaker}`}>
               <span className="who">{t.speaker === 'interviewer' ? 'Interviewer' : 'You'}</span>
-              <p>{t.text}</p>
+              {t.text && <p>{t.text}</p>}
+              {t.code_snapshot != null && (
+                <p className="muted small">
+                  Shared code ({t.code_snapshot.split('\n').length} lines, {t.code_language})
+                </p>
+              )}
             </div>
           ),
         )}
@@ -405,6 +482,20 @@ export function InterviewRoom() {
           </div>
         </div>
       )}
+    </div>
+    {showPanel && (
+      <ProblemPanel
+        problem={problem}
+        language={codeLang}
+        code={code}
+        onLanguage={changeLanguage}
+        onCode={setCode}
+        onSendUpdate={sendCodeUpdate}
+        canSend={phase === 'candidate'}
+        dirty={codeDirty}
+        disabled={phase === 'ended' || phase === 'closed'}
+      />
+    )}
     </div>
   )
 }

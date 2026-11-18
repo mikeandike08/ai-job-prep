@@ -73,3 +73,14 @@ def grade_reply(score=4, extra_dims=()):
         "next_focus": ["Trade-offs"],
         "summary": "Solid interview.",
     }  # fmt: skip
+
+
+PROBLEM = {
+    "title": "Merge intervals",
+    "statement": "Merge overlapping intervals.",
+    "examples": [{"input": "[[1,3],[2,4]]", "output": "[[1,4]]", "explanation": ""}],
+    "constraints": ["n <= 10^5"],
+    "hints": ["Sort first"],
+    "expected_approach": "Sort and sweep, O(n log n).",
+}
+CODING_PLAN = {**PLAN, "coding_problem": PROBLEM}
