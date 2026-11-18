@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (v0.2.0)
+- Released v0.2.0: coding interviews (CodeMirror editor, sandboxed Python/JS/TS runs, tailored problems validated in the sandbox, 36-problem LeetCode-mapped bank, mix/classic/tailored styles) and rubric v2. v0.1.0 already had data export/delete, costs, desktop and Docker.
+
 ## 2026-11-18 (LeetCode mix)
 - Owner asked for a mix of real LeetCode problems and company-tailored ones. Not copying or scraping LeetCode (copyright, Premium data). Instead: 34 classic bank problems mapped and linked to their LeetCode numbers (12 new), plus a per-interview Problem style (Mix / Classic / Tailored), with the planner choosing the classic that fits the company. See [[Code Editor]] § LeetCode mix.
 
