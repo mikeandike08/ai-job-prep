@@ -8,6 +8,7 @@ import {
   type TaskModels,
   type UsageSummary,
   api,
+  typeLabel,
 } from '../api/client'
 
 function label(iv: Interview) {
@@ -109,7 +110,7 @@ export function Home() {
                   <span className="pill">{Math.round(iv.report_score)}</span>
                 )}{' '}
                 <span className="muted small">
-                  {iv.type} · {iv.difficulty} · {iv.planned_minutes} min ·{' '}
+                  {typeLabel(iv.type)} · {iv.difficulty} · {iv.planned_minutes} min ·{' '}
                   {new Date(iv.created_at).toLocaleDateString()}
                   {iv.status !== 'completed' && ` · ${iv.status === 'live' ? 'in progress' : iv.status}`}
                 </span>

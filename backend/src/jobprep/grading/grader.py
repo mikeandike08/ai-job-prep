@@ -11,7 +11,7 @@ from jobprep.db.models import Interview, InterviewTurn
 from jobprep.grading.rubric import SCALE, dimensions_for, overall_score, rubric_text
 from jobprep.llm import ChatMessage, ChatRequest, JsonResult, LLMProvider, SystemPart
 from jobprep.llm.routing import TaskModel
-from jobprep.services.interviews import has_coding
+from jobprep.services.interviews import has_coding, has_design
 
 MIN_CANDIDATE_TURNS = 2
 
@@ -73,16 +73,20 @@ Rubric dimensions (use these exact ids):
 
 def transcript_text(turns: list[InterviewTurn]) -> str:
     """Speaker-labelled transcript with editor snapshots. App clock notes are not included."""
+    from jobprep.design.diagram import describe
     from jobprep.services.interviews import code_block, run_line
 
     who = {"interviewer": "Interviewer", "candidate": "Candidate"}
     lines = []
     for t in turns:
-        text = f"{who[t.speaker]}: {t.text or '(shared a code update)'}"
+        update = "a whiteboard update" if t.diagram is not None else "a code update"
+        text = f"{who[t.speaker]}: {t.text or f'(shared {update})'}"
         if t.code_snapshot is not None:
             text += "\n" + code_block(t.code_language, t.code_snapshot)
         if t.run_result:
             text += "\n" + run_line(t.run_result)
+        if t.diagram is not None:
+            text += "\n" + describe(t.diagram)
         lines.append(text)
     return "\n\n".join(lines)
 
@@ -121,6 +125,20 @@ async def grade(
         )
         if iv.problem:
             user = "<problem>\n" + json.dumps(iv.problem, indent=1) + "\n</problem>\n\n" + user
+    if has_design(iv):
+        extra = (
+            "\n\nThis was a system design interview. `[Whiteboard ...]` blocks describe the "
+            "candidate's shared diagram (boxes, connections, notes) at that point; the last "
+            "one is their final design. Grade the design dimensions from the discussion and "
+            "the diagram together: credit what they explained even if they didn't draw it. "
+            "The <design_prompt> has the interviewer's private expectations; use them as a "
+            "guide to what a strong answer covers, not a checklist."
+        )
+        design = (iv.plan or {}).get("design_problem")
+        if design:
+            user = (
+                "<design_prompt>\n" + json.dumps(design, indent=1) + "\n</design_prompt>\n\n" + user
+            )
     req = ChatRequest(
         model=tm.model,
         effort=tm.effort,

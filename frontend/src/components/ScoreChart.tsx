@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ProgressPoint } from '../api/client'
+import { type ProgressPoint, typeLabel } from '../api/client'
 
 // Single-series line of overall score (0-100) per graded interview, oldest first.
 // Marks per the dataviz spec: 2px line, 8px dots with a 2px surface ring, hairline grid,
@@ -87,7 +87,7 @@ export function ScoreChart({ points }: { points: ProgressPoint[] }) {
           <strong>{Math.round(hp.overall_score)}</strong> / 100{hp.partial && ' (partial)'}
           <br />
           <span className="muted small">
-            {label(hp)} · {hp.type} · {hp.difficulty}
+            {label(hp)} · {typeLabel(hp.type)} · {hp.difficulty}
             <br />
             {new Date(hp.date).toLocaleDateString()}
           </span>

@@ -1,27 +1,33 @@
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
+  type BoardElement,
   type Clock,
   type CodeLanguage,
   type CodingProblem,
+  type DesignProblem,
   type Interview,
   type Turn,
   type VoiceSettings,
   api,
   interviewSocketUrl,
+  isDesignProblem,
+  typeLabel,
 } from '../api/client'
 import { starterCode } from '../components/codeLanguages'
+import { DesignPanel } from '../components/DesignPanel'
 import { ProblemPanel } from '../components/ProblemPanel'
 import type { CompareMode } from '../runner/compare'
 import { RUNNABLE, type RunLanguage } from '../runner/protocol'
 import { type RunOutcome, type RunSummary, SandboxRunner, summarize } from '../runner/runner'
 import { useRecorder } from '../voice/useRecorder'
 import { useSpeechQueue } from '../voice/useSpeechQueue'
+import { boardKey, describeShort, liveElements } from '../whiteboard/board'
 
 type ServerMsg =
   | { type: 'history'; interview: Interview; turns: Turn[]; clock: Clock | null }
   | { type: 'status'; message: string }
-  | { type: 'problem'; problem: CodingProblem }
+  | { type: 'problem'; problem: CodingProblem | DesignProblem }
   | {
       type: 'verify'
       language: 'python'
@@ -72,6 +78,34 @@ export function InterviewRoom() {
   const [runUnsent, setRunUnsent] = useState(false)
   // The latest run's summary, and the code it ran, until it's sent with an answer.
   const pendingRun = useRef<{ summary: RunSummary; lang: CodeLanguage; code: string } | null>(null)
+
+  // System design whiteboard. The board itself lives in Excalidraw; we keep the latest
+  // elements and a key that changes on every edit, to know when the interviewer is behind.
+  const design = interview?.type === 'system_design'
+  const [designProblem, setDesignProblem] = useState<DesignProblem | null>(null)
+  const board = useRef<BoardElement[]>([])
+  const [boardInitial, setBoardInitial] = useState<BoardElement[] | null>(null)
+  const [boardVer, setBoardVer] = useState('')
+  const [boardSent, setBoardSent] = useState('')
+  const boardDirty = design && boardVer !== boardSent
+  const boardStorageKey = `jobprep.board.${id}`
+  const saveTimer = useRef<number | undefined>(undefined)
+  const onBoard = useCallback(
+    (els: BoardElement[]) => {
+      board.current = els
+      setBoardVer(boardKey(liveElements(els)))
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = window.setTimeout(() => {
+        try {
+          localStorage.setItem(boardStorageKey, JSON.stringify(liveElements(els)))
+        } catch {
+          // storage full or unavailable: the board still works, it just won't survive a reload
+        }
+      }, 800)
+    },
+    [boardStorageKey],
+  )
+  useEffect(() => () => window.clearTimeout(saveTimer.current), [])
 
   const codeLangRef = useRef<CodeLanguage>('python')
   useEffect(() => {
@@ -139,7 +173,8 @@ export function InterviewRoom() {
       // Attach the latest test run if it ran exactly the code being discussed.
       const p = pendingRun.current
       const runToSend = p && p.lang === codeLang && p.code === code ? p.summary : null
-      if (!text && !withCode && !runToSend) return
+      const boardToSend = boardDirty ? liveElements(board.current) : null
+      if (!text && !withCode && !runToSend && !boardToSend) return
       pendingRun.current = null
       setRunUnsent(false)
       setTurns((t) => [
@@ -151,13 +186,22 @@ export function InterviewRoom() {
           created_at: new Date().toISOString(),
           code_snapshot: withCode?.content ?? null,
           code_language: withCode?.language ?? null,
+          diagram: boardToSend,
         },
       ])
       if (withCode) setLastSent({ lang: codeLang, code })
+      if (boardToSend) setBoardSent(boardVer)
       setPhase('interviewer')
-      send({ type: 'answer', text, audio_ref: audioRef, code: withCode, run: runToSend })
+      send({
+        type: 'answer',
+        text,
+        audio_ref: audioRef,
+        code: withCode,
+        run: runToSend,
+        ...(boardToSend ? { diagram: boardToSend } : {}),
+      })
     },
-    [send, codeDirty, codeLang, code],
+    [send, codeDirty, codeLang, code, boardDirty, boardVer],
   )
 
   const onAudio = useCallback(
@@ -179,8 +223,9 @@ export function InterviewRoom() {
     [id, sendAnswer, voiceSettings],
   )
 
-  // While coding, hands-free listening would cut people off mid-thought: use click-to-talk.
-  const micMode = coding ? 'push_to_talk' : (voiceSettings?.stt_mode ?? 'auto')
+  // While coding or drawing, hands-free listening would cut people off mid-thought:
+  // use click-to-talk.
+  const micMode = coding || design ? 'push_to_talk' : (voiceSettings?.stt_mode ?? 'auto')
   const mic = useRecorder(micMode, onAudio)
 
   useEffect(() => {
@@ -193,8 +238,23 @@ export function InterviewRoom() {
           setInterview(msg.interview)
           setTurns(msg.turns)
           setClock(msg.clock)
-          setProblem(msg.interview.problem)
-          if (msg.interview.include_coding) {
+          if (isDesignProblem(msg.interview.problem)) setDesignProblem(msg.interview.problem)
+          else setProblem(msg.interview.problem)
+          if (msg.interview.type === 'system_design') {
+            const lastBoard = [...msg.turns].reverse().find((t) => t.diagram != null)?.diagram ?? []
+            let unsent: BoardElement[] | null = null
+            try {
+              unsent = JSON.parse(localStorage.getItem(`jobprep.board.${id}`) ?? 'null')
+            } catch {
+              unsent = null
+            }
+            const start = Array.isArray(unsent) ? unsent : lastBoard
+            board.current = start
+            setBoardInitial(start)
+            setBoardVer(boardKey(start))
+            setBoardSent(boardKey(lastBoard))
+          }
+          if (msg.interview.include_coding && !isDesignProblem(msg.interview.problem)) {
             const last = [...msg.turns].reverse().find((t) => t.code_snapshot != null)
             let saved: { lang: CodeLanguage; code: string } | null = null
             try {
@@ -258,16 +318,22 @@ export function InterviewRoom() {
             )
           break
         }
-        case 'problem':
-          setProblem(msg.problem)
+        case 'problem': {
+          const incoming = msg.problem
+          if (isDesignProblem(incoming)) {
+            setDesignProblem(incoming)
+            break
+          }
+          setProblem(incoming)
           // Replace the placeholder comment with the problem's function stub.
           setCode((c) => {
             const lang = codeLangRef.current
             return c.trim() === '' || c.trim() === starterCode(lang).trim()
-              ? (msg.problem.starters?.[lang] ?? c)
+              ? (incoming.starters?.[lang] ?? c)
               : c
           })
           break
+        }
         case 'delta':
           setStatus(null)
           setStreaming((s) => s + msg.text)
@@ -372,6 +438,12 @@ export function InterviewRoom() {
     }
   }
 
+  function sendBoardUpdate() {
+    if (phase !== 'candidate' || !boardDirty) return
+    mic.cancel()
+    sendAnswer('')
+  }
+
   function sendCodeUpdate() {
     if (phase !== 'candidate' || !(codeDirty || pendingRun.current)) return
     mic.cancel()
@@ -424,7 +496,7 @@ export function InterviewRoom() {
   const showText = !voiceOn || captions
   const voiceAnswering = voiceOn && !typing && !review
 
-  const showPanel = coding && phase !== 'connecting' && phase !== 'ready'
+  const showPanel = (coding || design) && phase !== 'connecting' && phase !== 'ready'
 
   return (
     <div className={showPanel ? 'room-split' : undefined}>
@@ -434,7 +506,7 @@ export function InterviewRoom() {
           <h1>{title}</h1>
           {interview && (
             <p className="muted small">
-              {interview.type} · {interview.difficulty} · {interview.planned_minutes} min
+              {typeLabel(interview.type)} · {interview.difficulty} · {interview.planned_minutes} min
               {interview.record_audio && ' · recording your answers'}
             </p>
           )}
@@ -485,6 +557,9 @@ export function InterviewRoom() {
                 <p className="muted small">
                   Shared code ({t.code_snapshot.split('\n').length} lines, {t.code_language})
                 </p>
+              )}
+              {t.diagram != null && (
+                <p className="muted small">Shared whiteboard ({describeShort(t.diagram)})</p>
               )}
             </div>
           ),
@@ -625,7 +700,18 @@ export function InterviewRoom() {
         </div>
       )}
     </div>
-    {showPanel && (
+    {showPanel && design && (
+      <DesignPanel
+        problem={designProblem}
+        initialBoard={boardInitial}
+        onBoard={onBoard}
+        onSendUpdate={sendBoardUpdate}
+        canSend={phase === 'candidate'}
+        dirty={boardDirty}
+        disabled={phase === 'ended' || phase === 'closed'}
+      />
+    )}
+    {showPanel && !design && (
       <ProblemPanel
         problem={problem}
         language={codeLang}

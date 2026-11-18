@@ -13,8 +13,10 @@ RUBRIC_VERSION = "v1"
 # v2 = v1 plus the coding group; used only for interviews that included coding, so v1 scores
 # stay comparable with each other.
 RUBRIC_VERSION_CODING = "v2"
+# v3 = the design group, for system design interviews (vault: Systems/System Design.md).
+RUBRIC_VERSION_DESIGN = "v3"
 
-Group = Literal["behavioral", "technical", "resume", "coding"]
+Group = Literal["behavioral", "technical", "resume", "coding", "design"]
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,25 @@ DIMENSIONS: tuple[Dimension, ...] = (
               "Traces examples, proposes tests, catches their own bugs."),
     Dimension("coding_communication", "coding", "Communicating while coding",
               "Thinks aloud, explains decisions, responds well to hints."),
+    Dimension("requirements", "design", "Requirements & scope",
+              "Asks about users, features and scale; agrees on functional and non-functional "
+              "requirements before designing."),
+    Dimension("estimation", "design", "Estimation",
+              "Rough numbers for traffic, storage and bandwidth that actually shape the design."),
+    Dimension("high_level_design", "design", "High-level design",
+              "A coherent end-to-end architecture whose parts and data flow meet the "
+              "requirements.", 1.5),
+    Dimension("data_and_apis", "design", "Data model & APIs",
+              "Sensible API, schema and storage choices for the access patterns."),
+    Dimension("scaling_reliability", "design", "Scaling & reliability",
+              "Finds bottlenecks and single points of failure; uses partitioning, replication, "
+              "caching and queues appropriately.", 1.5),
+    Dimension("design_tradeoffs", "design", "Trade-offs",
+              "Names alternatives and justifies choices (consistency vs availability, cost, "
+              "complexity).", 1.5),
+    Dimension("design_communication", "design", "Driving the discussion",
+              "Leads with structure, uses the whiteboard well, checks in and adapts to "
+              "feedback."),
 )  # fmt: skip
 
 GROUPS_BY_TYPE: dict[str, tuple[Group, ...]] = {
@@ -72,6 +93,7 @@ GROUPS_BY_TYPE: dict[str, tuple[Group, ...]] = {
     "technical": ("technical", "resume"),
     "both": ("behavioral", "technical", "resume"),
     "coding": ("coding",),
+    "system_design": ("design",),
 }
 
 
@@ -83,6 +105,8 @@ def dimensions_for(interview_type: str, coding: bool = False) -> list[Dimension]
 
 
 def rubric_version(interview_type: str, coding: bool = False) -> str:
+    if interview_type == "system_design":
+        return RUBRIC_VERSION_DESIGN
     return RUBRIC_VERSION_CODING if coding or interview_type == "coding" else RUBRIC_VERSION
 
 

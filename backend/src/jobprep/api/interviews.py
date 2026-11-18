@@ -4,7 +4,7 @@ WebSocket protocol (`/api/interviews/{id}/ws`), JSON messages:
 
 client -> server
   {"type": "start"}                 begin (plans first if needed); no-op if already live
-  {"type": "answer", "text": "..."} candidate's turn
+  {"type": "answer", "text": "...", "code"?, "run"?, "diagram"?}  candidate's turn
   {"type": "end"}                   end the interview now
 
 server -> client
@@ -46,6 +46,12 @@ from jobprep.db.models import (
     UserSettings,
 )
 from jobprep.deps import CurrentUser, DbSession, Providers
+from jobprep.design.diagram import sanitize as sanitize_diagram
+from jobprep.design.problems import design_note
+from jobprep.design.problems import from_generated as design_from_generated
+from jobprep.design.problems import interviewer_view as design_interviewer_view
+from jobprep.design.problems import pick_classic as pick_design
+from jobprep.design.problems import public_view as design_public_view
 from jobprep.llm import ChatRequest, Done, LLMError, Sentence, TextDelta
 from jobprep.llm.routing import ProviderFactory
 from jobprep.services.interviews import (
@@ -54,13 +60,16 @@ from jobprep.services.interviews import (
     MAX_CODE_CHARS,
     PRIVATE_PROBLEM_KEY,
     Difficulty,
+    InterviewPlan,
     InterviewType,
     app_note,
     build_messages,
     build_system,
     clock_for,
     has_coding,
+    has_design,
     latest_code,
+    latest_diagram,
     make_plan,
 )
 from jobprep.services.resumes import profile_for_prompt
@@ -90,6 +99,7 @@ class TurnOut(BaseModel):
     created_at: datetime
     code_snapshot: str | None = None
     code_language: str | None = None
+    diagram: list[dict[str, Any]] | None = None
 
 
 class InterviewOut(BaseModel):
@@ -162,6 +172,7 @@ def _turn_out(t: InterviewTurn) -> TurnOut:
         created_at=t.created_at,
         code_snapshot=t.code_snapshot,
         code_language=t.code_language,
+        diagram=t.diagram,
     )
 
 
@@ -183,9 +194,10 @@ async def create_interview(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "A coding problem can be added to technical or mixed interviews.",
         )
-    if body.type == "coding" and body.planned_minutes < 30:
+    if body.type in ("coding", "system_design") and body.planned_minutes < 30:
+        kind = "Coding" if body.type == "coding" else "System design"
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Coding interviews need at least 30 minutes."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{kind} interviews need at least 30 minutes."
         )
     job = _owned_job(db, user, body.job_id)
     persona = await ensure_persona(
@@ -270,9 +282,20 @@ class _Session:
                     self._used_problem_ids(),
                     job.company if job else None,
                 )
+            elif has_design(self.iv):
+                style = self._effective_style()
+                job = self.db.get(Job, self.iv.job_id) if self.iv.job_id else None
+                note = design_note(
+                    style,
+                    self.iv.difficulty,
+                    self._used_problem_ids(),
+                    job.company if job else None,
+                )
             plan = await make_plan(provider, tm, self.iv, persona_md, resume, note)
             self.iv.plan = {**plan.value.model_dump(), "problem_style": style}
-            if style == "classic":
+            if has_design(self.iv):
+                self._set_design(style, plan.value)
+            elif style == "classic":
                 self._set_classic(plan.value.classic_problem_id)
             elif style:
                 self._set_problem(plan.value.coding_problem)
@@ -295,13 +318,21 @@ class _Session:
         await self.interviewer_turn()
 
     async def answer(
-        self, text: str, audio_ref: str | None = None, code: object = None, run: object = None
+        self,
+        text: str,
+        audio_ref: str | None = None,
+        code: object = None,
+        run: object = None,
+        diagram: object = None,
     ) -> None:
         text = text.strip()[:MAX_ANSWER_CHARS]
         turns = _turns(self.db, self.iv.id)
         language, snapshot = self._code_update(code, turns)
         run_result = self._run_result(run)
-        if self.iv.status != "live" or not (text or snapshot is not None or run_result):
+        board = self._diagram_update(diagram, turns)
+        if self.iv.status != "live" or not (
+            text or snapshot is not None or run_result or board is not None
+        ):
             return
         if turns and turns[-1].speaker == "candidate":
             await self.send("error", message="The interviewer is still responding.")
@@ -318,6 +349,7 @@ class _Session:
                 code_snapshot=snapshot,
                 code_language=language if snapshot is not None else None,
                 run_result=run_result,
+                diagram=board,
             )
         )
         self.db.commit()
@@ -360,13 +392,14 @@ class _Session:
         self._set_problem(None, reason=reason)
 
     def _previous_problems(self) -> list[dict[str, Any]]:
-        """Problems from this user's earlier interviews, newest first."""
+        """Problems of the same kind (coding or design) from earlier interviews, newest first."""
+        kind = "design" if has_design(self.iv) else "coding"
         rows = self.db.scalars(
             select(Interview.problem)
             .where(Interview.user_id == self.iv.user_id, Interview.id != self.iv.id)
             .order_by(Interview.created_at.desc())
         )
-        return [p for p in rows if p]
+        return [p for p in rows if p and p.get("kind", "coding") == kind]
 
     def _used_problem_ids(self) -> set[str]:
         return {p["id"] for p in self._previous_problems() if p.get("id")}
@@ -379,6 +412,35 @@ class _Session:
         if previous and previous[0].get("source") == "bank":
             return "tailored"
         return "classic"
+
+    def _set_design(self, style: str, plan: InterviewPlan) -> None:
+        """The tailored prompt if usable, else the planner's classic pick, else a random one."""
+        chosen = None
+        if style == "tailored":
+            chosen = design_from_generated(plan.design_problem, f"sdgen-{self.iv.id[:8]}")
+        if chosen is None:
+            chosen = pick_design(
+                plan.classic_design_id, self.iv.difficulty, self._used_problem_ids(), self.iv.id
+            )
+        stored = dict(self.iv.plan or {})
+        stored["design_problem"] = design_interviewer_view(chosen)
+        stored["classic_design_id"] = chosen.id if chosen.source == "bank" else None
+        self.iv.plan = stored
+        self.iv.problem = design_public_view(chosen)
+
+    def _diagram_update(
+        self, diagram: object, turns: list[InterviewTurn]
+    ) -> list[dict[str, Any]] | None:
+        """Validated whiteboard elements, only if they changed since the last snapshot."""
+        if not has_design(self.iv) or diagram is None:
+            return None
+        elements = sanitize_diagram(diagram)
+        if elements is None:
+            return None
+        previous = latest_diagram(turns)
+        if elements == (previous or []) or (not elements and previous is None):
+            return None
+        return elements
 
     def _set_classic(self, chosen_id: str | None) -> None:
         problem = pick_classic(chosen_id, self.iv.difficulty, self._used_problem_ids(), self.iv.id)
@@ -554,6 +616,7 @@ async def interview_ws(ws: WebSocket, iv_id: str) -> None:
                             ref if isinstance(ref, str) else None,
                             msg.get("code"),
                             msg.get("run"),
+                            msg.get("diagram"),
                         )
                     elif kind == "end":
                         await session.end("user")

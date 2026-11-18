@@ -7,7 +7,10 @@ const TYPES: { value: InterviewType; label: string; hint: string }[] = [
   { value: 'technical', label: 'Technical', hint: 'Your work, the stack, design (spoken)' },
   { value: 'both', label: 'Both', hint: 'A mix, like most real loops' },
   { value: 'coding', label: 'Coding', hint: 'Solve a problem in a shared editor' },
+  { value: 'system_design', label: 'System design', hint: 'Design a system on a whiteboard' },
 ]
+// Coding and design rounds need room to work through a problem.
+const NEEDS_30 = new Set<InterviewType>(['coding', 'system_design'])
 const LENGTHS = [15, 30, 45, 60]
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
 
@@ -30,6 +33,7 @@ export function NewInterview() {
   const [includeCoding, setIncludeCoding] = useState(false)
   const [problemStyle, setProblemStyle] = useState<ProblemStyle>('mix')
   const coding = type === 'coding' || ((type === 'technical' || type === 'both') && includeCoding)
+  const design = type === 'system_design'
   const [voiceReady, setVoiceReady] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -165,7 +169,7 @@ export function NewInterview() {
                 checked={type === t.value}
                 onChange={() => {
                   setType(t.value)
-                  if (t.value === 'coding' && minutes < 30) setMinutes(45)
+                  if (NEEDS_30.has(t.value) && minutes < 30) setMinutes(45)
                 }}
               />
               <strong>{t.label}</strong>
@@ -177,7 +181,7 @@ export function NewInterview() {
           <div className="field">
             <label htmlFor="length">Length</label>
             <select id="length" value={minutes} onChange={(e) => setMinutes(+e.target.value)}>
-              {LENGTHS.filter((m) => type !== 'coding' || m >= 30).map((m) => (
+              {LENGTHS.filter((m) => !NEEDS_30.has(type) || m >= 30).map((m) => (
                 <option key={m} value={m}>
                   {m} minutes
                 </option>
@@ -211,6 +215,20 @@ export function NewInterview() {
             />
             Include a coding problem (shared editor; about 40% of the time)
           </label>
+        )}
+        {design && (
+          <div className="field">
+            <label htmlFor="design-style">Design prompt</label>
+            <select
+              id="design-style"
+              value={problemStyle}
+              onChange={(e) => setProblemStyle(e.target.value as ProblemStyle)}
+            >
+              <option value="mix">Mix: alternate classic prompts and ones based on this company</option>
+              <option value="classic">Classic: a well-known prompt (URL shortener, chat, news feed…)</option>
+              <option value="tailored">Tailored: a system this company might actually build</option>
+            </select>
+          </div>
         )}
         {coding && (
           <div className="field">

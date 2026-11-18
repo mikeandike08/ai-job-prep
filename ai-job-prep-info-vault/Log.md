@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (system design)
+- New interview type: System design with an Excalidraw whiteboard (fonts self-hosted under the CSP), a 15-prompt classic bank plus tailored prompts, the board described to the model as boxes and connections, and rubric v3 (design group). Also fixed: reports never showed the coding score group. See [[System Design]].
+
 ## 2026-11-18 (review transcript)
 - New voice setting "Let me review and edit each spoken answer before it's sent" (migration 0007). The transcript waits in the composer; Send keeps the recording, Record again discards it. See [[Voice Pipeline]].
 

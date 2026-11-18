@@ -17,11 +17,13 @@ from pydantic import BaseModel, Field
 
 from jobprep.coding.problems import GeneratedProblem, problem_prompt_spec
 from jobprep.db.models import Interview, InterviewTurn
+from jobprep.design.diagram import describe
+from jobprep.design.problems import DesignProblem
 from jobprep.llm import ChatMessage, ChatRequest, JsonResult, LLMProvider, SystemPart
 from jobprep.llm.routing import TaskModel
 from jobprep.personas import load_base
 
-InterviewType = Literal["behavioral", "technical", "both", "coding"]
+InterviewType = Literal["behavioral", "technical", "both", "coding", "system_design"]
 Difficulty = Literal["easy", "medium", "hard"]
 LENGTHS = (15, 30, 45, 60)
 
@@ -35,7 +37,14 @@ MAX_CODE_CHARS = 20_000
 class PlanSection(BaseModel):
     name: str
     kind: Literal[
-        "intro", "resume", "behavioral", "technical", "coding", "candidate_questions", "close"
+        "intro",
+        "resume",
+        "behavioral",
+        "technical",
+        "coding",
+        "design",
+        "candidate_questions",
+        "close",
     ]
     minutes: int
     goals: list[str]
@@ -52,10 +61,20 @@ class InterviewPlan(BaseModel):
     classic_problem_id: str | None = Field(
         default=None, description="For CLASSIC problem style: an id from the catalog, else null"
     )
+    design_problem: DesignProblem | None = Field(
+        default=None, description="Write one only for a TAILORED system design prompt, else null"
+    )
+    classic_design_id: str | None = Field(
+        default=None, description="For a CLASSIC system design prompt: a catalog id, else null"
+    )
 
 
 def has_coding(iv: Interview) -> bool:
     return iv.type == "coding" or bool(iv.include_coding)
+
+
+def has_design(iv: Interview) -> bool:
+    return iv.type == "system_design"
 
 
 TYPE_GUIDE = {
@@ -73,6 +92,12 @@ TYPE_GUIDE = {
         "A coding interview: a short intro, then one coding problem (two for 60 minutes is "
         "fine if the first goes quickly) solved in the shared editor, with discussion of "
         "approach, complexity and testing, then the candidate's questions."
+    ),
+    "system_design": (
+        "A system design interview: a short intro, then one open-ended design prompt that the "
+        "candidate drives on a shared whiteboard (requirements, rough estimates, API and data "
+        "model, high-level design, then deep dives into bottlenecks, failures and trade-offs), "
+        "then the candidate's questions. No coding."
     ),
 }
 
@@ -94,6 +119,12 @@ private hints and the expected approach. Prefer problems that resemble real work
 (e.g. parsing logs, rate limiting, merging intervals of bookings) over pure puzzles. When the \
 session has no coding, set `coding_problem` to null.
 
+For a system design session, give the design section most of the time (about 70%) and follow \
+the design prompt style note below: either pick `classic_design_id` from the catalog or write a \
+tailored `design_problem` whose candidate-facing `prompt` is short and open-ended (no numbers: \
+the candidate should ask), with the private requirements, scale numbers, core components, deep \
+dives and pitfalls the interviewer needs. Otherwise set both to null.
+
 """ + problem_prompt_spec()
 
 
@@ -106,6 +137,11 @@ def session_block(iv: Interview) -> str:
             "- Includes coding: the candidate has a shared code editor; see 'Coding' in your "
             "instructions.\n"
             if has_coding(iv)
+            else ""
+        )
+        + (
+            "- Includes a shared whiteboard: see 'System design' in your instructions.\n"
+            if has_design(iv)
             else ""
         )
         + f"- Difficulty: {iv.difficulty}\n"
@@ -221,6 +257,8 @@ def candidate_content(t: InterviewTurn) -> str:
         parts.append(code_block(t.code_language, t.code_snapshot))
     if t.run_result:
         parts.append(run_line(t.run_result))
+    if t.diagram is not None:
+        parts.append(describe(t.diagram))
     return "\n".join(parts)
 
 
@@ -241,3 +279,11 @@ def latest_code(turns: list[InterviewTurn]) -> tuple[str | None, str | None]:
         if t.code_snapshot is not None:
             return t.code_language, t.code_snapshot
     return None, None
+
+
+def latest_diagram(turns: list[InterviewTurn]) -> list[dict] | None:
+    """Elements of the most recent whiteboard snapshot, or None."""
+    for t in reversed(turns):
+        if t.diagram is not None:
+            return t.diagram
+    return None

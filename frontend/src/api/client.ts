@@ -72,7 +72,7 @@ export interface Persona {
   created_at: string
 }
 
-export type InterviewType = 'behavioral' | 'technical' | 'both' | 'coding'
+export type InterviewType = 'behavioral' | 'technical' | 'both' | 'coding' | 'system_design'
 export type CodeLanguage = 'python' | 'javascript' | 'typescript' | 'java' | 'cpp' | 'go'
 
 export interface CodingProblem {
@@ -86,6 +86,25 @@ export interface CodingProblem {
   test_count?: number
   verified?: boolean
   leetcode?: { number: number; slug: string; variant: boolean; url: string } | null
+}
+
+/** A system design prompt (the interviewer's expectations stay on the server). */
+export interface DesignProblem {
+  kind: 'design'
+  id: string
+  title: string
+  prompt: string
+  source: 'generated' | 'bank'
+  tags: string[]
+}
+
+/** Whiteboard elements, as Excalidraw stores them (we only rely on these fields). */
+export interface BoardElement {
+  id: string
+  type: string
+  version: number
+  isDeleted?: boolean
+  [key: string]: unknown
 }
 
 export type ProblemStyle = 'mix' | 'tailored' | 'classic'
@@ -102,7 +121,7 @@ export interface Interview {
   status: 'setup' | 'live' | 'completed' | 'abandoned'
   record_audio: boolean
   include_coding: boolean
-  problem: CodingProblem | null
+  problem: CodingProblem | DesignProblem | null
   cost_usd: number
   report_score: number | null
   report_partial: boolean | null
@@ -118,6 +137,7 @@ export interface Turn {
   created_at: string
   code_snapshot?: string | null
   code_language?: CodeLanguage | null
+  diagram?: BoardElement[] | null
 }
 
 export interface Clock {
@@ -164,7 +184,7 @@ export interface PullProgress {
 
 export interface DimensionResult {
   name: string
-  group: 'behavioral' | 'technical' | 'resume'
+  group: 'behavioral' | 'technical' | 'resume' | 'coding' | 'design'
   score: number | null
   evidence: string
   comment: string
@@ -182,6 +202,7 @@ export interface Report {
   question_notes: { question: string; note: string }[]
   next_focus: string[]
   final_code: { language: string; code: string } | null
+  final_diagram?: BoardElement[] | null
   provider: string
   model: string
   partial: boolean
@@ -415,4 +436,21 @@ export async function pullModel(model: string, onProgress: (p: PullProgress) => 
       onProgress(p)
     }
   }
+}
+
+export function isDesignProblem(p: CodingProblem | DesignProblem | null): p is DesignProblem {
+  return !!p && 'kind' in p && p.kind === 'design'
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  behavioral: 'behavioral',
+  technical: 'technical',
+  both: 'behavioral + technical',
+  coding: 'coding',
+  system_design: 'system design',
+}
+
+/** Lower-case label for an interview type, e.g. "system design". */
+export function typeLabel(type: string): string {
+  return TYPE_LABELS[type] ?? type
 }
