@@ -1,15 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { type ApiKeyStatus, type Health, api } from '../api/client'
+import { type ApiKeyStatus, type Health, type Interview, type Resume, api } from '../api/client'
+
+function label(iv: Interview) {
+  return [iv.role_title, iv.company].filter(Boolean).join(' at ') || 'Mock interview'
+}
 
 export function Home() {
   const [health, setHealth] = useState<Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [key, setKey] = useState<ApiKeyStatus | null>(null)
+  const [resume, setResume] = useState<Resume | null | undefined>(undefined)
+  const [interviews, setInterviews] = useState<Interview[]>([])
 
   useEffect(() => {
     api.health().then(setHealth, () => setBackendDown(true))
     api.apiKeyStatus().then(setKey, () => {})
+    api.activeResume().then(setResume, () => {})
+    api.interviews().then(setInterviews, () => {})
   }, [])
 
   return (
@@ -27,7 +35,7 @@ export function Home() {
         </p>
       )}
 
-      {key && !key.configured && (
+      {key && !key.configured && !health?.demo_llm && (
         <div className="card stack">
           <h2>Get set up</h2>
           <p>Add your Claude API key to start practicing.</p>
@@ -39,11 +47,42 @@ export function Home() {
         </div>
       )}
 
-      {key?.configured && (
+      {(key?.configured || health?.demo_llm) && (
         <div className="card stack">
           <h2>Ready when you are</h2>
-          <p className="muted">Mock interviews arrive in the next milestone.</p>
+          <p className="muted">
+            {resume
+              ? `Using your resume: ${resume.file_name}.`
+              : 'Tip: upload your resume first so the interviewer can ask about your own work.'}{' '}
+            <Link to="/resume">{resume ? 'Change' : 'Upload resume'}</Link>
+          </p>
+          <p>
+            <Link className="button" to="/interviews/new">
+              Start a mock interview
+            </Link>
+          </p>
         </div>
+      )}
+
+      {interviews.length > 0 && (
+        <section className="card stack" aria-labelledby="past-heading">
+          <h2 id="past-heading">Your interviews</h2>
+          <ul className="list">
+            {interviews.map((iv) => (
+              <li key={iv.id}>
+                <Link to={`/interviews/${iv.id}`}>{label(iv)}</Link>{' '}
+                <span className="muted small">
+                  {iv.type} · {iv.difficulty} · {iv.planned_minutes} min ·{' '}
+                  {new Date(iv.created_at).toLocaleDateString()} · {iv.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {health?.demo_llm && (
+        <p className="pill warn">Demo mode: answers are canned, no AI model is called.</p>
       )}
 
       {health && (

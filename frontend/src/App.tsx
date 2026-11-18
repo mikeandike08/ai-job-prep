@@ -1,5 +1,9 @@
 import { NavLink, Route, Routes } from 'react-router'
 import { Home } from './pages/Home'
+import { InterviewRoom } from './pages/InterviewRoom'
+import { NewInterview } from './pages/NewInterview'
+import { PersonaEditor } from './pages/PersonaEditor'
+import { ResumePage } from './pages/ResumePage'
 import { Settings } from './pages/Settings'
 
 export function App() {
@@ -11,12 +15,18 @@ export function App() {
           <NavLink to="/" end>
             Home
           </NavLink>
+          <NavLink to="/interviews/new">New interview</NavLink>
+          <NavLink to="/resume">Resume</NavLink>
           <NavLink to="/settings">Settings</NavLink>
         </nav>
       </header>
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/resume" element={<ResumePage />} />
+          <Route path="/interviews/new" element={<NewInterview />} />
+          <Route path="/interviews/:id" element={<InterviewRoom />} />
+          <Route path="/jobs/:jobId/persona" element={<PersonaEditor />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>
       </main>

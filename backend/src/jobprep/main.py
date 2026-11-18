@@ -55,6 +55,11 @@ def create_app(
     app.state.settings = settings
     app.state.secrets = secrets
     app.state.providers = ProviderFactory(secrets)
+    if settings.demo_llm:
+        from jobprep.llm.demo_provider import DemoProvider
+
+        log.warning("JOBPREP_DEMO_LLM is on: all LLM tasks return canned demo output")
+        app.state.providers.register("anthropic", DemoProvider())
     app.state.key_validator = key_validator or validate_anthropic_key
 
     app.add_middleware(

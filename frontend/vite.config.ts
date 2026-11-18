@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     // The FastAPI backend serves /api; the dev server proxies to it.
-    proxy: { '/api': backend },
+    proxy: { '/api': { target: backend, ws: true } },
   },
   test: {
     environment: 'jsdom',

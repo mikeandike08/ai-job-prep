@@ -2,7 +2,7 @@
 
 Mock software-engineering interviews with an AI interviewer tailored to the job you want: upload your resume, paste a job description or company, pick behavioral / technical / both, talk it through, and get a scored report with what to improve.
 
-> Status: **M0 (foundation)**. Planning, decisions and system design live in the Obsidian vault at [`ai-job-prep-info-vault/`](ai-job-prep-info-vault/) (start at `00 - Project Home.md`). Roadmap: GitHub milestones.
+> Status: **M1 (text interview)**. Planning, decisions and system design live in the Obsidian vault at [`ai-job-prep-info-vault/`](ai-job-prep-info-vault/) (start at `00 - Project Home.md`). Roadmap: GitHub milestones.
 
 ## Layout
 
@@ -34,6 +34,15 @@ npm run dev               # http://localhost:5173  (proxies /api to the backend)
 ```
 
 Open the app, go to **Settings**, and paste your API key. It's verified with Anthropic and stored in your OS keychain (macOS Keychain / Windows Credential Manager), never in the database.
+
+### Try it without an API key (demo mode)
+
+```bash
+cd backend
+JOBPREP_DEMO_LLM=1 uv run jobprep
+```
+
+Every AI step returns canned output, so you can click through the whole flow (resume, interviewer prep, live interview) without a key. A banner on the home page shows when demo mode is on. On Windows PowerShell: `$env:JOBPREP_DEMO_LLM=1; uv run jobprep`.
 
 ### Where data lives
 

@@ -1,0 +1,199 @@
+import { type FormEvent, useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { type Difficulty, type InterviewType, type Job, api } from '../api/client'
+
+const TYPES: { value: InterviewType; label: string; hint: string }[] = [
+  { value: 'behavioral', label: 'Behavioral', hint: 'Past experiences, STAR stories' },
+  { value: 'technical', label: 'Technical', hint: 'Your work, the stack, design (spoken)' },
+  { value: 'both', label: 'Both', hint: 'A mix, like most real loops' },
+]
+const LENGTHS = [15, 30, 45, 60]
+const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
+
+function jobLabel(j: Job) {
+  return [j.role_title, j.company].filter(Boolean).join(' at ') || 'Untitled job'
+}
+
+export function NewInterview() {
+  const navigate = useNavigate()
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [jobId, setJobId] = useState<string>('new')
+  const [company, setCompany] = useState('')
+  const [role, setRole] = useState('')
+  const [description, setDescription] = useState('')
+  const [type, setType] = useState<InterviewType>('both')
+  const [minutes, setMinutes] = useState(30)
+  const [difficulty, setDifficulty] = useState<Difficulty>('medium')
+  const [hasResume, setHasResume] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.jobs().then((js) => {
+      setJobs(js)
+      if (js.length) setJobId(js[0].id)
+    }, () => {})
+    api.activeResume().then((r) => setHasResume(!!r), () => {})
+  }, [])
+
+  const selected = jobs.find((j) => j.id === jobId)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    try {
+      let id = jobId
+      if (jobId === 'new') {
+        setBusy('Saving the job…')
+        const job = await api.createJob({ company, role_title: role, description })
+        id = job.id
+      }
+      setBusy(
+        company || selected?.company
+          ? 'Researching the company and preparing your interviewer…'
+          : 'Preparing your interviewer…',
+      )
+      const iv = await api.createInterview({
+        job_id: id,
+        type,
+        difficulty,
+        planned_minutes: minutes,
+      })
+      navigate(`/interviews/${iv.id}`)
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(null)
+    }
+  }
+
+  const canSubmit = jobId !== 'new' || company.trim() !== '' || description.trim() !== ''
+
+  return (
+    <form className="stack" onSubmit={submit}>
+      <h1>New mock interview</h1>
+
+      {!hasResume && (
+        <p className="card muted">
+          Tip: <Link to="/resume">upload your resume</Link> so the interviewer can ask about your
+          own projects.
+        </p>
+      )}
+
+      <section className="card stack" aria-labelledby="job-heading">
+        <h2 id="job-heading">The job</h2>
+        {jobs.length > 0 && (
+          <div className="field">
+            <label htmlFor="job">Job</label>
+            <select id="job" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+              {jobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {jobLabel(j)}
+                </option>
+              ))}
+              <option value="new">+ A new job…</option>
+            </select>
+          </div>
+        )}
+        {jobId === 'new' ? (
+          <>
+            <div className="row">
+              <div className="field grow">
+                <label htmlFor="company">Company</label>
+                <input
+                  id="company"
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  placeholder="e.g. Stripe"
+                />
+              </div>
+              <div className="field grow">
+                <label htmlFor="role">Role</label>
+                <input
+                  id="role"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  placeholder="e.g. Backend Engineer"
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="jd">Job description</label>
+              <textarea
+                id="jd"
+                rows={8}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Paste the job description (optional if you gave a company)"
+              />
+            </div>
+          </>
+        ) : (
+          selected?.has_persona && (
+            <p className="small">
+              <Link to={`/jobs/${selected.id}/persona`} className="muted">
+                View / edit interviewer
+              </Link>
+            </p>
+          )
+        )}
+      </section>
+
+      <section className="card stack" aria-labelledby="format-heading">
+        <h2 id="format-heading">Format</h2>
+        <fieldset className="choices">
+          <legend>Type</legend>
+          {TYPES.map((t) => (
+            <label key={t.value} className={`choice ${type === t.value ? 'on' : ''}`}>
+              <input
+                type="radio"
+                name="type"
+                value={t.value}
+                checked={type === t.value}
+                onChange={() => setType(t.value)}
+              />
+              <strong>{t.label}</strong>
+              <span className="muted small">{t.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="row">
+          <div className="field">
+            <label htmlFor="length">Length</label>
+            <select id="length" value={minutes} onChange={(e) => setMinutes(+e.target.value)}>
+              {LENGTHS.map((m) => (
+                <option key={m} value={m}>
+                  {m} minutes
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="difficulty">Difficulty</label>
+            <select
+              id="difficulty"
+              value={difficulty}
+              onChange={(e) => setDifficulty(e.target.value as Difficulty)}
+            >
+              {DIFFICULTIES.map((d) => (
+                <option key={d} value={d}>
+                  {d[0].toUpperCase() + d.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {error && (
+        <p role="alert" className="error-text">
+          {error}
+        </p>
+      )}
+      <div className="row">
+        <button type="submit" disabled={!canSubmit || busy !== null}>
+          {busy ?? 'Start interview'}
+        </button>
+      </div>
+    </form>
+  )
+}
