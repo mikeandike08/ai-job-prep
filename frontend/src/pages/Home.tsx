@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { type ApiKeyStatus, type Health, type Interview, type Resume, api } from '../api/client'
+import {
+  type ApiKeyStatus,
+  type Health,
+  type Interview,
+  type Resume,
+  type TaskModels,
+  api,
+} from '../api/client'
 
 function label(iv: Interview) {
   return [iv.role_title, iv.company].filter(Boolean).join(' at ') || 'Mock interview'
@@ -12,13 +19,19 @@ export function Home() {
   const [key, setKey] = useState<ApiKeyStatus | null>(null)
   const [resume, setResume] = useState<Resume | null | undefined>(undefined)
   const [interviews, setInterviews] = useState<Interview[]>([])
+  const [models, setModels] = useState<TaskModels | null>(null)
 
   useEffect(() => {
     api.health().then(setHealth, () => setBackendDown(true))
     api.apiKeyStatus().then(setKey, () => {})
     api.activeResume().then(setResume, () => {})
     api.interviews().then(setInterviews, () => {})
+    api.taskModels().then(setModels, () => {})
   }, [])
+
+  const usesClaude = models ? Object.values(models).some((m) => m.provider === 'anthropic') : true
+  const ready = !!health?.demo_llm || !!key?.configured || (models !== null && !usesClaude)
+  const needsSetup = key !== null && !ready
 
   return (
     <div className="stack">
@@ -35,10 +48,12 @@ export function Home() {
         </p>
       )}
 
-      {key && !key.configured && !health?.demo_llm && (
+      {needsSetup && (
         <div className="card stack">
           <h2>Get set up</h2>
-          <p>Add your Claude API key to start practicing.</p>
+          <p>
+            Add your Claude API key, or switch to the free mode that runs on your own computer.
+          </p>
           <p>
             <Link className="button" to="/settings">
               Go to Settings
@@ -47,7 +62,7 @@ export function Home() {
         </div>
       )}
 
-      {(key?.configured || health?.demo_llm) && (
+      {ready && (
         <div className="card stack">
           <h2>Ready when you are</h2>
           <p className="muted">

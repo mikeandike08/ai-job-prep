@@ -111,6 +111,32 @@ export interface InterviewIn {
   planned_minutes: number
 }
 
+export type Preset = 'best' | 'hybrid' | 'free'
+
+export interface SuggestedModel {
+  tag: string
+  size_gb: number
+  label: string
+}
+
+export interface LocalStatus {
+  running: boolean
+  detail: string
+  installed: string[]
+  ram_gb: number | null
+  tier_label: string
+  tier_note: string
+  suggested: SuggestedModel[]
+  preset: Preset | null
+}
+
+export interface PullProgress {
+  status?: string
+  total?: number
+  completed?: number
+  error?: string
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -169,6 +195,12 @@ export const api = {
   interviews: () => request<Interview[]>('/api/interviews'),
   createInterview: (body: InterviewIn) =>
     request<Interview>('/api/interviews', { method: 'POST', body: JSON.stringify(body) }),
+  localStatus: () => request<LocalStatus>('/api/local/status'),
+  setPreset: (preset: Preset, localModel?: string) =>
+    request<TaskModels>('/api/local/preset', {
+      method: 'PUT',
+      body: JSON.stringify({ preset, local_model: localModel }),
+    }),
   setTaskModels: (models: Partial<TaskModels>) =>
     request<TaskModels>('/api/settings/models', {
       method: 'PUT',
@@ -179,4 +211,31 @@ export const api = {
 export function interviewSocketUrl(id: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
   return `${proto}://${window.location.host}/api/interviews/${id}/ws`
+}
+
+/** Download a local model, reporting Ollama's progress lines as they arrive. */
+export async function pullModel(model: string, onProgress: (p: PullProgress) => void) {
+  const res = await fetch('/api/local/pull', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }),
+  })
+  if (!res.ok || !res.body) throw new ApiError(res.status, 'Download failed to start.')
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    let nl
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      const p = JSON.parse(line) as PullProgress
+      if (p.error) throw new ApiError(500, p.error)
+      onProgress(p)
+    }
+  }
 }
