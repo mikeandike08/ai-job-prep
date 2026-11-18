@@ -108,6 +108,8 @@ class Report(IdMixin, Base):
     strengths: Mapped[list[Any]] = mapped_column(JSON)
     improvements: Mapped[list[Any]] = mapped_column(JSON)
     summary_md: Mapped[str] = mapped_column(Text)
+    # question_notes, next_focus, interview type/difficulty at grading time
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(100))
     partial: Mapped[bool] = mapped_column(Boolean, default=False)

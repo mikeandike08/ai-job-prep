@@ -37,6 +37,14 @@ Overall score = weighted average → shown as 0–100.
 - Per-question notes
 - Suggested focus for the next session
 
+## As built (M2, 2026-11-18)
+- The rubric is in `backend/src/jobprep/grading/rubric.py` (`RUBRIC_VERSION = "v1"`), with 12 dimensions in three groups. **Technical depth and trade-offs are weighted 1.5×.** The dimensions used depend on interview type: behavioral covers behavioral + resume, technical covers technical + resume, and both covers all three.
+- Overall score is the weighted mean of the dimensions that were assessed (1–5), mapped onto 0–100. A dimension the interview never covered is scored `null` and left out of the mean.
+- The grader (`grading/grader.py`) is a separate structured-output call on the `grade_report` task with effort `high`. The transcript is speaker-labelled, and app clock notes are excluded. Unknown dimensions are dropped and scores are clamped to 1–5.
+- **Partial** = ended before 60% of the planned time. The report shows a warning, and progress hides partial interviews by default.
+- Grading needs at least **2 candidate answers**; otherwise you get "too short to grade". Reports are idempotent; `?regenerate=true` makes a new one.
+- UI: a report page (score, summary, strengths with quotes, improvements with "try saying it like this", scores by area, next focus, per-question notes, transcript, regenerate) and a progress page (line chart with hover, hollow dots for partial interviews, table view, type filter, average by area as bars, and a warning when grader models or rubric versions differ).
+
 ## Progress tracking
 - Line chart of overall score over time; per-dimension radar or bars.
 - Filter by interview type and by job/company.

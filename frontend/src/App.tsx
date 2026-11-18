@@ -3,6 +3,8 @@ import { Home } from './pages/Home'
 import { InterviewRoom } from './pages/InterviewRoom'
 import { NewInterview } from './pages/NewInterview'
 import { PersonaEditor } from './pages/PersonaEditor'
+import { ProgressPage } from './pages/ProgressPage'
+import { ReportPage } from './pages/ReportPage'
 import { ResumePage } from './pages/ResumePage'
 import { Settings } from './pages/Settings'
 
@@ -16,6 +18,7 @@ export function App() {
             Home
           </NavLink>
           <NavLink to="/interviews/new">New interview</NavLink>
+          <NavLink to="/progress">Progress</NavLink>
           <NavLink to="/resume">Resume</NavLink>
           <NavLink to="/settings">Settings</NavLink>
         </nav>
@@ -26,6 +29,8 @@ export function App() {
           <Route path="/resume" element={<ResumePage />} />
           <Route path="/interviews/new" element={<NewInterview />} />
           <Route path="/interviews/:id" element={<InterviewRoom />} />
+          <Route path="/interviews/:id/report" element={<ReportPage />} />
+          <Route path="/progress" element={<ProgressPage />} />
           <Route path="/jobs/:jobId/persona" element={<PersonaEditor />} />
           <Route path="/settings" element={<Settings />} />
         </Routes>

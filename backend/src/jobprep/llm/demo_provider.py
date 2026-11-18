@@ -65,7 +65,37 @@ LINES = [
     "shortly.",
 ]
 
+_DEMO_DIMS = (
+    "star_structure", "specificity_impact", "role_relevance", "communication", "self_awareness",
+    "technical_depth", "tradeoffs", "concept_accuracy", "design_thinking",
+    "technical_explanation", "resume_depth", "resume_consistency",
+)  # fmt: skip
+
 JSON: dict[str, dict[str, Any]] = {
+    "GradeOut": {
+        "dimensions": [
+            {"id": d, "score": 2 + (i % 3), "evidence": "", "comment": "Demo score."}
+            for i, d in enumerate(_DEMO_DIMS)
+        ],
+        "strengths": [
+            {
+                "title": "Clear overview",
+                "quote": "(demo)",
+                "why": "Demo mode: no model graded this.",
+            }
+        ],
+        "improvements": [
+            {
+                "title": "Quantify impact",
+                "quote": "(demo)",
+                "suggestion": "Add a number to each result.",
+                "better_answer": "I cut p95 latency from 800 ms to 300 ms.",
+            }
+        ],
+        "question_notes": [{"question": "Tell me about yourself", "note": "Demo note."}],
+        "next_focus": ["Specific results", "Trade-offs"],
+        "summary": "This is a demo report. Connect an API key or a local model for real feedback.",
+    },
     "ResumeProfile": {
         "name": "Demo Candidate",
         "headline": "Software engineer (demo profile: no model was called)",

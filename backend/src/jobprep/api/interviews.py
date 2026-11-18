@@ -76,6 +76,8 @@ class InterviewOut(BaseModel):
     status: str
     record_audio: bool
     cost_usd: float
+    report_score: float | None = None
+    report_partial: bool | None = None
     started_at: datetime | None
     ended_at: datetime | None
     created_at: datetime
@@ -86,10 +88,15 @@ class InterviewDetail(InterviewOut):
 
 
 def _out(db: Session, iv: Interview) -> InterviewOut:
-    from jobprep.db.models import Job
+    from jobprep.db.models import Job, Report
 
     job = db.get(Job, iv.job_id) if iv.job_id else None
+    report = db.scalars(
+        select(Report).where(Report.interview_id == iv.id).order_by(Report.created_at.desc())
+    ).first()
     return InterviewOut(
+        report_score=report.overall_score if report else None,
+        report_partial=report.partial if report else None,
         id=iv.id,
         job_id=iv.job_id,
         company=job.company if job else None,

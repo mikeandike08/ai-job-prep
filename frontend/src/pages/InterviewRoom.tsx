@@ -209,14 +209,13 @@ export function InterviewRoom() {
       {phase === 'ended' && (
         <div className="card stack">
           <h2>Interview complete</h2>
-          <p className="muted">
-            Your written feedback report is coming in the next update. Your transcript is saved.
-          </p>
-          <p>
-            <Link className="button" to="/">
-              Back home
+          <p className="muted">Your transcript is saved. Your feedback report is ready to write.</p>
+          <div className="row center">
+            <Link className="button" to={`/interviews/${id}/report`}>
+              See my report
             </Link>
-          </p>
+            <Link to="/">Back home</Link>
+          </div>
         </div>
       )}
     </div>
