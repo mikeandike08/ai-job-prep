@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (v0.2.0 release race)
+- The v0.2.0 build succeeded, but the parallel jobs **created two draft releases for the same tag** (the Intel Mac files landed in a second draft). Fixed by hand: moved the 2 Intel files into the main draft (sizes verified), deleted the duplicate draft, and published v0.2.0 with all 6 files. Fixed for good in the workflow: a `create-release` job makes the draft once, and the build jobs upload to it by `releaseId`. Release notes now live in `.github/release-notes.md`.
+
 ## 2026-11-18 (v0.2.0)
 - Released v0.2.0: coding interviews (CodeMirror editor, sandboxed Python/JS/TS runs, tailored problems validated in the sandbox, 36-problem LeetCode-mapped bank, mix/classic/tailored styles) and rubric v2. v0.1.0 already had data export/delete, costs, desktop and Docker.
 
