@@ -41,6 +41,17 @@ describe('Home', () => {
     expect(await screen.findByText('Not connected yet')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start interview' })).toBeDisabled()
     expect(screen.getByRole('tab', { name: 'What you can practice' })).toHaveAttribute('aria-selected', 'true')
+
+    // Help for people who've never bought API credits.
+    const get = screen.getByRole('link', { name: /Get a Claude API key/ })
+    expect(get).toHaveAttribute('href', 'https://platform.claude.com/settings/keys')
+    expect(get).toHaveAttribute('target', '_blank')
+    await userEvent.click(screen.getByRole('button', { name: /How to set up pay-as-you-go/ }))
+    expect(screen.getByRole('link', { name: /Billing page/ })).toHaveAttribute(
+      'href',
+      'https://platform.claude.com/settings/billing',
+    )
+    expect(screen.getByText(/shown only once/)).toBeInTheDocument()
   })
 
   it('offers to start once connected, and shows past interviews first', async () => {
@@ -55,6 +66,7 @@ describe('Home', () => {
     expect(await screen.findByRole('link', { name: /Start a mock interview/ })).toBeInTheDocument()
     expect(await screen.findByText('You’re all set')).toBeInTheDocument()
     expect(screen.getByText('Using me.pdf')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Get a Claude API key/ })).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Your interviews (1)' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('SWE at Acme')).toBeInTheDocument()
     expect(screen.getByText(/system design · hard/)).toBeInTheDocument()

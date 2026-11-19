@@ -1217,3 +1217,32 @@ nav a.nav-cta.secondary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- API key help ------------------------------------------------------------------- */
+.key-help {
+  display: grid;
+  gap: 10px;
+}
+
+.key-steps-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  background: var(--bg);
+}
+
+.key-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.key-steps strong {
+  color: var(--text);
+}
+
+.step-extra {
+  grid-column: 2 / -1;
+}

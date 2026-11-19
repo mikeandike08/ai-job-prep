@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { type ApiKeyStatus, type Task, type TaskModels, api } from '../api/client'
 import { useHosted } from '../account'
+import { ApiKeyHelp } from '../components/ApiKeyGuide'
 import { AiModeSection } from './AiModeSection'
 import { DataSection } from './DataSection'
 import { VoiceSection } from './VoiceSection'
@@ -91,6 +92,7 @@ function ApiKeySection() {
           ? 'The key is encrypted on our server, used only for your own interviews, and never shown again. You pay Anthropic directly.'
           : "The key is stored in your operating system's keychain, never in the app's database."}
       </p>
+      {status && !status.configured && <ApiKeyHelp inSettings />}
       {status && (
         <p data-testid="key-status">
           {status.configured ? (
