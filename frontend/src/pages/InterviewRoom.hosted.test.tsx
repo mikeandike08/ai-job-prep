@@ -77,6 +77,9 @@ describe('InterviewRoom (hosted: browser voice)', () => {
               turns: [{ seq: 0, speaker: 'interviewer', text: 'Hi', created_at: IV.created_at }] })  // prettier-ignore
     expect(await screen.findByTestId('voice-bar')).toBeInTheDocument()
     expect(engine.load).toHaveBeenCalled() // warmed up from the cache
+    // Let React run the effects from "voice on" (they update what the socket handler reads)
+    // before the interviewer's first sentence arrives; slow CI runners otherwise race here.
+    await act(async () => {})
 
     // The interviewer's sentences are spoken with the user's chosen voice.
     ws.emit({ type: 'sentence', text: 'Tell me about scaling.' })

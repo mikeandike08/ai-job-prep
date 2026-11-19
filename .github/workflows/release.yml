@@ -30,9 +30,11 @@ jobs:
           }
           id=$(find_id)
           if [ -z "$id" ]; then
-            gh release create "$TAG" --repo "$REPO" --draft --verify-tag \
-              --title "AI Job Prep $TAG" --notes-file .github/release-notes.md
-            id=$(find_id)
+            # The create call returns the id; listing releases right after creating one can
+            # miss the new draft (that failed the first v0.3.0 run).
+            id=$(gh api -X POST "repos/$REPO/releases" \
+              -f tag_name="$TAG" -f name="AI Job Prep $TAG" -F draft=true \
+              -F body=@.github/release-notes.md --jq .id)
           fi
           test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
