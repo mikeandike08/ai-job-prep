@@ -11,7 +11,7 @@ The app has no login and only listens on `127.0.0.1`, but **web pages in the use
 ## Decision (`backend/src/jobprep/security.py`, `LocalOnlyMiddleware`)
 - **Host allow-list:** only `localhost`, `127.0.0.1` and `::1` (plus `JOBPREP_ALLOWED_HOSTS` if the user deliberately exposes the app on a LAN). Anything else gets **403 `host not allowed`**, which defeats DNS rebinding.
 - **Origin check** on WebSockets (closed with code 1008) and on every request that isn't GET/HEAD/OPTIONS: the Origin must match the request's own host (same origin) or a configured dev origin (Vite on :5173). Requests with no Origin (curl, the desktop launcher) are allowed.
-- **Headers on every response:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`.
+- **Headers on every response:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, and (since browser voice) `Cross-Origin-Embedder-Policy: require-corp`. That makes the page cross-origin isolated, so ONNX Runtime can use threads. Everything the app loads is same-origin, and Pyodide, the whiteboard and voice were re-verified with no console errors.
 - **CSP on pages and scripts:** `default-src 'self'`, `connect-src 'self'`, and scripts only from 'self'. That also blocks `import()` from other origins inside the sandbox workers. 'unsafe-eval'/'wasm-unsafe-eval' are needed by the sandbox, and inline styles by CodeMirror.
 
 ## Verified

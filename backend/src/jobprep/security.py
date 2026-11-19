@@ -49,6 +49,9 @@ BASE_HEADERS = [
     (b"referrer-policy", b"no-referrer"),
     (b"x-frame-options", b"DENY"),
     (b"cross-origin-opener-policy", b"same-origin"),
+    # With COOP above, this makes the page cross-origin isolated, which lets the browser
+    # voice (ONNX Runtime) use several threads. Everything the app loads is same-origin.
+    (b"cross-origin-embedder-policy", b"require-corp"),
 ]
 
 

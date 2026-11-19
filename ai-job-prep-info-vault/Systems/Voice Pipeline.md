@@ -38,3 +38,33 @@ Voice choice, speaking speed, captions on/off, push-to-talk vs auto-detect, "typ
 
 ## Borrowed ideas
 VoiceMode (MIT) already does mic capture + whisper.cpp + webrtcvad/silero VAD + Kokoro. Study `voice_mode/` there before building ours. → [[TTS Repo Evaluation]]
+
+## Browser engine (hosted app, 2026-11-18)
+When hosted, the server doesn't run Kokoro or Whisper. The voice runs **in the user's browser**:
+- **Libraries:** Kokoro-82M via `kokoro-js@1.2.1` speaks; Whisper `base.en` via `@huggingface/transformers@3.8.1` listens. Both run on ONNX Runtime Web (WebAssembly) in a dedicated Web Worker (`frontend/src/voice/browser/`).
+- **Setup is one download per browser** (Settings → Voice → *Set up voice*), about 190 MB:
+  - Kokoro q8, 92 MB;
+  - Whisper encoder + decoder q8, 77 MB;
+  - the 21.6 MB WebAssembly runtime.
+
+  The browser caches it, so it then starts in about a second and works offline.
+- **No CDN, strict CSP kept:**
+  - the backend proxies and caches the files (`/api/runtime/ort/*`, `/api/runtime/hf/<repo>/resolve/<rev>/<file>`);
+  - models are pinned to a commit SHA with an allow-list of files;
+  - first downloads are streamed through, so progress is real.
+  - kokoro-js hardcodes huggingface.co for voice files, so the worker pre-fills its `kokoro-voices` cache from our proxy.
+- **Privacy:** the recording is decoded to 16 kHz in the page and transcribed in the worker. Audio is never uploaded, so there are no saved recordings in hosted mode.
+- **Speed:** the page is cross-origin isolated (COOP + **COEP `require-corp`**, added to every response), which lets ONNX Runtime use threads. Measured on an M-series Mac:
+
+  | | Single thread | Isolated (threads) |
+  |---|---|---|
+  | Speech, 6.9 s sentence | 9.9 s (too slow) | 5.7 s (~1.2× real time) |
+  | Recognition, 6.9 s | 2.1 s | 0.84 s |
+  | Load from cache | | ~1 s |
+
+  In a real interview the first question started **3.5 s** after Start, with gaps under 1 s between sentences.
+- **Accuracy:** the same as the server engine on our test sentence ("Redis" still comes out as "Rides"). Review-before-sending helps.
+- **The desktop app and Docker** keep the server engine (better models, already installed).
+- **Bug fixed along the way:** the runtime proxy forwarded jsDelivr's *gzipped* Content-Length with decoded bytes, truncating the module, and it held a lock across the stream. Now the length is only forwarded for uncompressed responses, and there's no lock (each download writes its own temp file).
+
+**Later:** WebGPU (fp32 Kokoro is 326 MB, but much faster), `whisper-small.en` as an opt-in for accuracy, and a term list to fix "Redis".

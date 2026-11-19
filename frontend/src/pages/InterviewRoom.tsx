@@ -21,7 +21,9 @@ import type { CompareMode } from '../runner/compare'
 import { RUNNABLE, type RunLanguage } from '../runner/protocol'
 import { type RunOutcome, type RunSummary, SandboxRunner, summarize } from '../runner/runner'
 import { useRecorder } from '../voice/useRecorder'
-import { useSpeechQueue } from '../voice/useSpeechQueue'
+import { type Synth, useSpeechQueue } from '../voice/useSpeechQueue'
+import { browserVoice, browserVoiceDownloaded, browserVoiceSupported } from '../voice/browser/engine'
+import { useHosted } from '../account'
 import { boardKey, describeShort, liveElements } from '../whiteboard/board'
 
 type ServerMsg =
@@ -141,7 +143,21 @@ export function InterviewRoom() {
   const [transcribing, setTranscribing] = useState(false)
   // "Review before sending": the transcript waits in the composer, with its recording.
   const [review, setReview] = useState<{ audioRef: string | null } | null>(null)
-  const speech = useSpeechQueue(voiceOn, (m) => setError(m))
+  // Hosted app: speech and recognition run in the browser (voice/browser), not on the server.
+  const hosted = useHosted()
+  const voiceSettingsRef = useRef<VoiceSettings | null>(null)
+  useEffect(() => {
+    voiceSettingsRef.current = voiceSettings
+  }, [voiceSettings])
+  const browserSynth = useCallback<Synth>((text, signal) => {
+    const v = voiceSettingsRef.current
+    return browserVoice.speak(
+      text,
+      { voice: v?.voice ?? 'af_heart', speed: v?.speech_speed ?? 1 },
+      signal,
+    )
+  }, [])
+  const speech = useSpeechQueue(voiceOn, (m) => setError(m), hosted ? browserSynth : undefined)
   const voiceOnRef = useRef(voiceOn)
   const enqueueRef = useRef(speech.enqueue)
   useEffect(() => {
@@ -150,6 +166,18 @@ export function InterviewRoom() {
   }, [voiceOn, speech.enqueue])
 
   useEffect(() => {
+    api.voiceSettings().then(setVoiceSettings, () => {})
+    if (hosted) {
+      // Only if this browser already downloaded the voice (Settings -> Voice); then warm it
+      // up from the cache so the first question isn't delayed.
+      if (!browserVoiceSupported()) return
+      void browserVoiceDownloaded().then((ready) => {
+        setVoiceReady(ready)
+        setVoiceOn(ready)
+        if (ready) browserVoice.load().catch((e: Error) => setError(e.message))
+      })
+      return
+    }
     api.voiceStatus().then(
       (s) => {
         const ready = s.tts_installed && s.stt_downloaded
@@ -159,8 +187,7 @@ export function InterviewRoom() {
       },
       () => {},
     )
-    api.voiceSettings().then(setVoiceSettings, () => {})
-  }, [])
+  }, [hosted])
 
   const send = useCallback((payload: object) => {
     ws.current?.send(JSON.stringify(payload))
@@ -208,7 +235,10 @@ export function InterviewRoom() {
     async (blob: Blob) => {
       setTranscribing(true)
       try {
-        const { text, audio_ref } = await api.transcribe(id, blob)
+        // Browser voice: the recording never leaves the device, so there's nothing to keep.
+        const { text, audio_ref } = hosted
+          ? { text: await browserVoice.transcribe(blob), audio_ref: null }
+          : await api.transcribe(id, blob)
         if (!text.trim()) setError("I didn't catch that. Try again, or type your answer.")
         else if (voiceSettings?.review_transcript) {
           setDraft(text.trim())
@@ -220,7 +250,7 @@ export function InterviewRoom() {
         setTranscribing(false)
       }
     },
-    [id, sendAnswer, voiceSettings],
+    [id, sendAnswer, voiceSettings, hosted],
   )
 
   // While coding or drawing, hands-free listening would cut people off mid-thought:
