@@ -16,6 +16,9 @@ def test_loopback_hosts_allowed(client, host):
     assert r.status_code == 200
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["x-frame-options"] == "DENY"
+    # Cross-origin isolation (browser voice uses threads): COOP + COEP on every response.
+    assert r.headers["cross-origin-opener-policy"] == "same-origin"
+    assert r.headers["cross-origin-embedder-policy"] == "require-corp"
     assert "content-security-policy" not in r.headers  # API responses don't need it
 
 

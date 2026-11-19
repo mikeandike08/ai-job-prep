@@ -22,14 +22,14 @@ const MODELS = [
 
 export function Settings() {
   const [version, setVersion] = useState(0)
-  // The hosted app only uses Claude with your key, and has no server-side voice yet.
+  // The hosted app only uses Claude with your key (no local models).
   const hosted = useHosted()
   return (
     <div className="stack">
       <h1>Settings</h1>
       {!hosted && <AiModeSection onChange={() => setVersion((v) => v + 1)} />}
       <ApiKeySection />
-      {!hosted && <VoiceSection />}
+      <VoiceSection />
       <ModelsSection key={version} />
       <DataSection />
     </div>

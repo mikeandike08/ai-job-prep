@@ -34,7 +34,7 @@ These were fine with one local user but wrong with several:
 - **Interviewer-note `.md` files** aren't written when hosted (the database copy is the source).
 
 ## Off when hosted (for now)
-- **Server-side voice** (Kokoro/Whisper install, speak, transcribe) returns 404, and voice status says not installed, so the UI uses typing. Browser voice (kokoro-js + browser Whisper) is the next step.
+- **Server-side voice** (Kokoro/Whisper install, speak, transcribe) returns 404. Voice runs **in the browser** instead (see [[Voice Pipeline]] § Browser engine), so the server only proxies and caches ~190 MB of model files once (they live on the data volume).
 - **Local models / Free and Hybrid modes:** the server's Ollama would be shared by everyone and is reachable only from the server. Choosing a non-Claude model returns 422.
 
 ## Deploying
@@ -68,7 +68,7 @@ These were fine with one local user but wrong with several:
 - **Not yet deployed:** this needs the owner's Fly (or other) account.
 
 ## Next
-1. Browser voice (kokoro-js + Whisper in the browser) so hosted users can talk.
+1. ~~Browser voice~~ (done: see [[Voice Pipeline]] § Browser engine).
 2. Postgres (`JOBPREP_DATABASE_URL`) and S3/R2 file storage to run more than one machine.
 3. Email verification and password reset (needs an email provider).
 4. Host the desktop update feed on the same domain ([[ADR-010 Auto-updates]]).

@@ -5,16 +5,24 @@ import { speak } from '../api/client'
  * Speaks sentences in order as they arrive. The next sentence is fetched while the current
  * one plays, so speech starts after the first sentence and has no gaps between sentences.
  */
-export function useSpeechQueue(enabled: boolean, onError?: (message: string) => void) {
+export type Synth = (text: string, signal: AbortSignal) => Promise<Blob>
+
+export function useSpeechQueue(
+  enabled: boolean,
+  onError?: (message: string) => void,
+  synth: Synth = speak,
+) {
   const queue = useRef<Promise<Blob | null>[]>([])
   const playing = useRef(false)
   const audio = useRef<HTMLAudioElement | null>(null)
   const abort = useRef(new AbortController())
   const [speaking, setSpeaking] = useState(false)
   const onErrorRef = useRef(onError)
+  const synthRef = useRef(synth)
   useEffect(() => {
     onErrorRef.current = onError
-  }, [onError])
+    synthRef.current = synth
+  }, [onError, synth])
 
   const pump = useCallback(async () => {
     if (playing.current) return
@@ -30,7 +38,8 @@ export function useSpeechQueue(enabled: boolean, onError?: (message: string) => 
         await new Promise<void>((resolve) => {
           el.onended = () => resolve()
           el.onerror = () => resolve()
-          el.play().catch(() => resolve())
+          // play() returns a promise in modern browsers, undefined in some older ones.
+          Promise.resolve(el.play()).catch(() => resolve())
         })
       } finally {
         URL.revokeObjectURL(url)
@@ -45,7 +54,7 @@ export function useSpeechQueue(enabled: boolean, onError?: (message: string) => 
       if (!enabled || !text.trim()) return
       const signal = abort.current.signal
       queue.current.push(
-        speak(text, signal).catch((e: Error) => {
+        synthRef.current(text, signal).catch((e: Error) => {
           if (e.name !== 'AbortError') onErrorRef.current?.(e.message)
           return null
         }),

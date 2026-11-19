@@ -4,6 +4,12 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-18 (browser voice)
+- Hosted users can talk again: Kokoro and Whisper run in the browser (one ~190 MB download per browser, proxied and cached by our server, strict CSP kept).
+- Added COEP for threads, which almost doubled speech speed.
+- Fixed a gzip Content-Length bug in the runtime proxy.
+- See [[Voice Pipeline]] § Browser engine.
+
 ## 2026-11-18 (hosted mode)
 - The owner chose hosted with users bringing their own key. Built `JOBPREP_MODE=hosted`:
   - email and password accounts;

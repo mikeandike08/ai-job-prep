@@ -7,9 +7,25 @@ import {
   speak,
   streamProgress,
 } from '../api/client'
+import { useHosted } from '../account'
+import {
+  DOWNLOAD_MB,
+  browserVoice,
+  browserVoiceDownloaded,
+  browserVoiceSupported,
+} from '../voice/browser/engine'
+import { BROWSER_VOICES } from '../voice/browser/voices'
 
-/** Settings → Voice: install/start the local voice services and pick a voice. */
+const BROWSER_VOICE_OPTIONS: VoiceOption[] = BROWSER_VOICES.map((v) => ({
+  id: v.id,
+  grade: v.grade,
+}))
+const PREVIEW = "Hi, I'm your interviewer. Tell me about a project you're proud of."
+
+/** Settings → Voice. Desktop/Docker: install and start the local voice services. Hosted:
+ * download the voice into this browser (it then runs entirely on the user's device). */
 export function VoiceSection() {
+  const hosted = useHosted()
   const [status, setStatus] = useState<VoiceStatus | null>(null)
   const [settings, setSettings] = useState<VoiceSettings | null>(null)
   const [voices, setVoices] = useState<VoiceOption[]>([])
@@ -20,16 +36,40 @@ export function VoiceSection() {
   const ready = !!status && status.tts_installed && status.stt_downloaded
 
   useEffect(() => {
-    api.voiceStatus().then(setStatus, (e: Error) => setError(e.message))
     api.voiceSettings().then(setSettings, () => {})
-  }, [])
+    if (hosted) {
+      // Shape the browser engine's state like the server's, so the rest of the UI is shared.
+      void browserVoiceDownloaded().then(
+        (done) =>
+        setStatus({ tts_installed: done, tts_running: done, tts_managed: false, tts_detail: '',
+                    stt_downloaded: done, stt_model: 'whisper-base.en' }), // prettier-ignore
+      )
+      return
+    }
+    api.voiceStatus().then(setStatus, (e: Error) => setError(e.message))
+  }, [hosted])
 
   useEffect(() => {
-    if (ready) api.voices().then(setVoices, () => {})
-  }, [ready])
+    if (ready && !hosted) api.voices().then(setVoices, () => {})
+  }, [ready, hosted])
+  const voiceOptions = hosted ? BROWSER_VOICE_OPTIONS : voices
 
   async function install() {
     setError(null)
+    if (hosted) {
+      setInstalling('Downloading… 0%')
+      try {
+        await browserVoice.load((f) => setInstalling(`Downloading… ${Math.round(f * 100)}%`))
+        setStatus(
+          (s) => s && { ...s, tts_installed: true, tts_running: true, stt_downloaded: true },
+        )
+      } catch (e) {
+        setError(`Couldn't set up voice: ${(e as Error).message}`)
+      } finally {
+        setInstalling(null)
+      }
+      return
+    }
     setInstalling('Starting…')
     try {
       await streamProgress('/api/voice/install', (p) => p.status && setInstalling(p.status))
@@ -57,7 +97,9 @@ export function VoiceSection() {
     setError(null)
     try {
       await api.setVoiceSettings(settings)
-      const blob = await speak("Hi, I'm your interviewer. Tell me about a project you're proud of.")
+      const blob = hosted
+        ? await browserVoice.speak(PREVIEW, { voice: settings.voice, speed: settings.speech_speed })
+        : await speak(PREVIEW)
       const url = URL.createObjectURL(blob)
       const audio = new Audio(url)
       audio.onended = () => URL.revokeObjectURL(url)
@@ -71,15 +113,24 @@ export function VoiceSection() {
     <section className="card stack" aria-labelledby="voice-heading">
       <h2 id="voice-heading">Voice</h2>
       <p className="muted">
-        The interviewer speaks with a local voice (Kokoro) and listens with local speech recognition
-        (Whisper). Both run on your computer, so your audio never leaves it.
+        {hosted
+          ? 'The interviewer speaks (Kokoro) and listens (Whisper) right here in your browser. Your voice is turned into text on your device and the recording is never uploaded.'
+          : 'The interviewer speaks with a local voice (Kokoro) and listens with local speech recognition (Whisper). Both run on your computer, so your audio never leaves it.'}
       </p>
 
-      {status && !ready && (
+      {hosted && !browserVoiceSupported() && (
+        <p className="warn-text">
+          This browser can’t run the voice. Try a recent Chrome, Edge, Firefox or Safari, or type
+          your answers.
+        </p>
+      )}
+
+      {status && !ready && (!hosted || browserVoiceSupported()) && (
         <div className="stack-sm">
           <p>
-            Voice isn’t set up yet. Setup downloads about 1.8 GB (speech engine, voice model and
-            speech recognition model) and takes a few minutes.
+            {hosted
+              ? `Voice isn’t set up in this browser yet. Setup downloads about ${DOWNLOAD_MB} MB once (a voice and a speech recognition model); after that it works offline and starts in seconds.`
+              : 'Voice isn’t set up yet. Setup downloads about 1.8 GB (speech engine, voice model and speech recognition model) and takes a few minutes.'}
           </p>
           <div className="row center">
             <button type="button" onClick={() => void install()} disabled={installing !== null}>
@@ -94,7 +145,11 @@ export function VoiceSection() {
         <div className="stack-sm">
           <p className="small">
             <span className={`pill ${status.tts_running ? 'ok' : ''}`}>
-              {status.tts_running ? 'Voice ready' : 'Voice installed (starts when needed)'}
+              {hosted
+                ? 'Voice ready in this browser'
+                : status.tts_running
+                  ? 'Voice ready'
+                  : 'Voice installed (starts when needed)'}
             </span>
           </p>
           <div className="row">
@@ -105,7 +160,7 @@ export function VoiceSection() {
                 value={settings.voice}
                 onChange={(e) => void save({ ...settings, voice: e.target.value })}
               >
-                {(voices.length ? voices : [{ id: settings.voice, grade: null }]).map((v) => (
+                {(voiceOptions.length ? voiceOptions : [{ id: settings.voice, grade: null }]).map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.id}
                     {v.grade ? ` (quality ${v.grade})` : ''}
@@ -153,14 +208,16 @@ export function VoiceSection() {
               </label>
             ))}
           </fieldset>
-          <label className="row center small">
-            <input
-              type="checkbox"
-              checked={settings.record_audio_default}
-              onChange={(e) => void save({ ...settings, record_audio_default: e.target.checked })}
-            />
-            Save recordings of my answers by default (kept on this computer only)
-          </label>
+          {!hosted && (
+            <label className="row center small">
+              <input
+                type="checkbox"
+                checked={settings.record_audio_default}
+                onChange={(e) => void save({ ...settings, record_audio_default: e.target.checked })}
+              />
+              Save recordings of my answers by default (kept on this computer only)
+            </label>
+          )}
           <label className="row center small">
             <input
               type="checkbox"

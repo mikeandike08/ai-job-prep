@@ -3,6 +3,9 @@
 
 # ---- frontend ------------------------------------------------------------------
 FROM node:24-slim AS frontend
+# The browser voice depends on transformers.js, which also lists onnxruntime-node (used only
+# under Node); don't let its install script download CUDA binaries we never use.
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
