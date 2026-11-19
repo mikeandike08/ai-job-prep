@@ -69,6 +69,6 @@ These were fine with one local user but wrong with several:
 
 ## Next
 1. ~~Browser voice~~ (done: see [[Voice Pipeline]] § Browser engine).
-2. Postgres (`JOBPREP_DATABASE_URL`) and S3/R2 file storage to run more than one machine.
+2. ~~Postgres and S3/R2 storage~~ (done: [[ADR-012 Postgres and Storage]]).
 3. Email verification and password reset (needs an email provider).
 4. Host the desktop update feed on the same domain ([[ADR-010 Auto-updates]]).

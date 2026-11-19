@@ -21,9 +21,10 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
-RUN uv sync --frozen --no-dev --no-install-project
+# "hosted" adds the Postgres driver and S3 client (ADR-012); the desktop app skips them.
+RUN uv sync --frozen --no-dev --extra hosted --no-install-project
 COPY backend/src ./src
-RUN uv sync --frozen --no-dev --no-editable
+RUN uv sync --frozen --no-dev --extra hosted --no-editable
 
 COPY --from=frontend /src/frontend/dist /app/static
 

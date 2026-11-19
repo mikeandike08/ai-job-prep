@@ -16,7 +16,9 @@ def test_export_zip(app, client, fake, settings):
     assert r.headers["content-type"] == "application/zip"
     assert "attachment" in r.headers["content-disposition"]
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
-    assert "jobprep.db" in names and "README.txt" in names
+    # A SQLite snapshot locally; on Postgres the per-user JSON export.
+    assert ("jobprep.db" if settings.uses_sqlite else "data.json") in names
+    assert "README.txt" in names
     assert f"recordings/{iv['id']}/a.webm" in names
     assert any(n.startswith("personas/") for n in names)
     assert any(n.startswith("resumes/") for n in names)

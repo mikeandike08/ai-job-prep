@@ -4,6 +4,13 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-19 (Postgres and storage)
+- The hosted app can run on several servers:
+  - Postgres via `JOBPREP_DATABASE_URL` (the whole suite passes on Postgres 16, plus a new CI job);
+  - resumes in any S3-compatible bucket;
+  - sign-in rate limits in the database.
+- SQLite and the local folder remain the default. See [[ADR-012 Postgres and Storage]].
+
 ## 2026-11-18 (browser voice)
 - Hosted users can talk again: Kokoro and Whisper run in the browser (one ~190 MB download per browser, proxied and cached by our server, strict CSP kept).
 - Added COEP for threads, which almost doubled speech speed.

@@ -1,6 +1,13 @@
 # Hosted AI Job Prep on Fly.io: accounts, users bring their own Claude key.
-# Vault: Decisions/ADR-011 Hosted Mode.md. One machine: SQLite lives on the volume and the
-# sign-in rate limiter is in memory, so don't scale past 1 until Postgres lands.
+# Vault: Decisions/ADR-011 Hosted Mode.md and ADR-012 Postgres and Storage.md.
+#
+# Starts as ONE machine: SQLite and resume files on the volume. To run several machines,
+# move both off the volume first (sign-in rate limits already live in the database):
+#   fly secrets set JOBPREP_DATABASE_URL=postgres://...      # Fly Managed Postgres, Neon, Supabase…
+#   fly storage create                                       # Tigris bucket; sets AWS_* + BUCKET_NAME
+#   fly secrets set JOBPREP_STORAGE_BACKEND=s3 JOBPREP_S3_BUCKET=<BUCKET_NAME>
+#   fly scale count 2
+# The volume then only caches the browser-voice model files (~190 MB), per machine.
 #
 # First time:
 #   fly launch --no-deploy --copy-config          # pick a unique app name, keep this file

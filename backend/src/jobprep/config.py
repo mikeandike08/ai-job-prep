@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from platformdirs import user_data_path
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "AIJobPrep"
@@ -21,7 +22,9 @@ def default_data_dir() -> Path:
 class Settings(BaseSettings):
     """Process-level settings. User preferences live in the `settings` table instead."""
 
-    model_config = SettingsConfigDict(env_prefix="JOBPREP_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="JOBPREP_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     data_dir: Path = default_data_dir()
     host: str = "127.0.0.1"
@@ -49,6 +52,21 @@ class Settings(BaseSettings):
     parent_pid: int | None = None
     # "keyring" (OS keychain; default) or "file" (Docker: <data>/secrets.json, mode 600).
     secrets_backend: Literal["keyring", "file"] = "keyring"
+
+    # Postgres for hosted deployments with more than one server (vault: ADR-012), e.g.
+    # postgres://user:pass@host:5432/jobprep. Unset: SQLite in the data folder.
+    database_url_override: str | None = Field(default=None, alias="JOBPREP_DATABASE_URL")
+
+    # Where uploaded files (resumes) are kept: "local" (the data folder) or "s3" (any
+    # S3-compatible bucket: AWS S3, Cloudflare R2, Fly Tigris, MinIO). Credentials come from
+    # the standard AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY environment variables.
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = (
+        None  # unset for AWS; e.g. https://<account>.r2.cloudflarestorage.com
+    )
+    s3_region: str | None = None
+    s3_prefix: str = ""  # e.g. "prod/" to share a bucket
 
     # ---- hosted mode (vault: Decisions/ADR-011 Hosted Mode.md) ----
     # "local": one implicit user, localhost only (desktop app, Docker on your machine).
@@ -81,7 +99,14 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
+        """SQLite in the data folder unless JOBPREP_DATABASE_URL says otherwise."""
+        if self.database_url_override:
+            return normalize_database_url(self.database_url_override)
         return f"sqlite:///{self.db_path.as_posix()}"
+
+    @property
+    def uses_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
 
     @property
     def personas_dir(self) -> Path:
@@ -104,6 +129,14 @@ class Settings(BaseSettings):
     def ensure_dirs(self) -> None:
         for d in (self.data_dir, self.personas_dir, self.recordings_dir, self.resumes_dir):
             d.mkdir(parents=True, exist_ok=True)
+
+
+def normalize_database_url(url: str) -> str:
+    """Hosting providers hand out postgres://...; SQLAlchemy wants a driver name."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix) :]
+    return url
 
 
 @lru_cache

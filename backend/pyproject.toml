@@ -26,6 +26,12 @@ dependencies = [
 jobprep = "jobprep.main:run"
 jobprep-serve = "jobprep.main:serve"
 
+[project.optional-dependencies]
+hosted = [
+    "boto3>=1.40",
+    "psycopg[binary]>=3.2",
+]
+
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
@@ -36,6 +42,7 @@ module-name = "jobprep"
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "moto[s3]>=5.2.5",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.5",
