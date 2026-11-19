@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-19 (v0.3.0)
+- Release v0.3.0: system design, the new home page, review before sending, signed auto-updates, hosted mode (accounts, browser voice, Postgres/S3), security hardening, and the coding-score fix.
+
 ## 2026-11-19 (API key help)
 - Step 1 on the landing page and the API key box in Settings now have a "Get a Claude API key ↗" button (Console API keys page) and an expandable 4-step guide:
   - create a Console account (separate from a chat subscription);

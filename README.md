@@ -2,7 +2,7 @@
 
 Mock software-engineering interviews with an AI interviewer tailored to the job you want: upload your resume, paste a job description or company, pick behavioral / technical / both, talk it through, and get a scored report with what to improve.
 
-> Status: **v0.2**: text, voice and coding interviews (sandboxed Python/JS/TS, LeetCode classics + company-tailored problems), reports, progress, costs, free local mode, desktop app, Docker. Planning, decisions and system design live in the Obsidian vault at [`ai-job-prep-info-vault/`](ai-job-prep-info-vault/) (start at `00 - Project Home.md`). Roadmap: GitHub milestones.
+> Status: **v0.3**: text and voice interviews (behavioral, technical, coding with sandboxed Python/JS/TS, system design with a shared whiteboard), reports, progress, costs, free local mode, desktop app with signed auto-updates, Docker, and an optional hosted mode (accounts, bring-your-own-key, browser voice, Postgres/S3). Planning, decisions and system design live in the Obsidian vault at [`ai-job-prep-info-vault/`](ai-job-prep-info-vault/) (start at `00 - Project Home.md`). Roadmap: GitHub milestones.
 
 ## Layout
 
