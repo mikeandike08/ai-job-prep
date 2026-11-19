@@ -4,6 +4,13 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-19 (API key help)
+- Step 1 on the landing page and the API key box in Settings now have a "Get a Claude API key ↗" button (Console API keys page) and an expandable 4-step guide:
+  - create a Console account (separate from a chat subscription);
+  - buy pay-as-you-go credits on Billing;
+  - create a key (shown once);
+  - paste it here and set a budget.
+
 ## 2026-11-19 (Postgres and storage)
 - The hosted app can run on several servers:
   - Postgres via `JOBPREP_DATABASE_URL` (the whole suite passes on Postgres 16, plus a new CI job);

@@ -12,6 +12,7 @@ import {
   typeLabel,
 } from '../api/client'
 import { useHosted } from '../account'
+import { ApiKeyHelp } from '../components/ApiKeyGuide'
 
 function label(iv: Interview) {
   return [iv.role_title, iv.company].filter(Boolean).join(' at ') || 'Mock interview'
@@ -44,6 +45,7 @@ function Step({
   status,
   children,
   action,
+  extra,
 }: {
   n: number
   done: boolean
@@ -52,6 +54,8 @@ function Step({
   status: string
   children: ReactNode
   action: ReactNode
+  /** Shown under the step, full width (e.g. help for getting an API key). */
+  extra?: ReactNode
 }) {
   return (
     <li className={`step ${done ? 'done' : ''} ${current ? 'current' : ''}`}>
@@ -66,6 +70,7 @@ function Step({
         <p className={`step-status small ${done ? 'ok-text' : 'muted'}`}>{status}</p>
       </div>
       <div className="step-action">{action}</div>
+      {extra && <div className="step-extra">{extra}</div>}
     </li>
   )
 }
@@ -200,6 +205,7 @@ export function Home() {
               current={current === 1}
               title="Connect an AI model"
               status={aiStatus}
+              extra={aiReady ? undefined : <ApiKeyHelp />}
               action={
                 <Link className={`button ${current === 1 ? '' : 'secondary'}`} to="/settings">
                   {aiReady ? 'Change' : 'Add API key'}
