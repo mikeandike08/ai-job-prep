@@ -38,7 +38,8 @@ export function useSpeechQueue(
         await new Promise<void>((resolve) => {
           el.onended = () => resolve()
           el.onerror = () => resolve()
-          el.play().catch(() => resolve())
+          // play() returns a promise in modern browsers, undefined in some older ones.
+          Promise.resolve(el.play()).catch(() => resolve())
         })
       } finally {
         URL.revokeObjectURL(url)
