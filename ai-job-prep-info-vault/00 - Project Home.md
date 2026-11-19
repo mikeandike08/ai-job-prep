@@ -44,6 +44,7 @@ Full detail: [[Requirements]]
 - [[ADR-009 Local Security]] — DNS-rebinding/cross-site protections, CSP
 - [[ADR-010 Auto-updates]] — signed Tauri updates, ask-then-restart, parent watchdog
 - [[ADR-011 Hosted Mode]] — accounts, per-user encrypted keys, tenant isolation, Fly deploy
+- [[ADR-012 Postgres and Storage]] — Postgres, S3-compatible files, shared rate limits for multiple servers
 - [[ADR-008 Desktop Packaging]] — Tauri launcher + bundled uv, Docker, release pipeline
 
 ### Research

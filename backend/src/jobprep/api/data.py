@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -30,6 +31,7 @@ from jobprep.db.models import (
     UserSettings,
 )
 from jobprep.deps import CurrentUser, DbSession
+from jobprep.storage import delete_file, read_file
 
 router = APIRouter(tags=["data"])
 
@@ -89,7 +91,8 @@ def export(
     settings = request.app.state.settings
     tmp = Path(tempfile.mkdtemp(prefix="jobprep-export-"))
     background.add_task(shutil.rmtree, tmp, ignore_errors=True)
-    if settings.hosted:
+    # The database snapshot only works for a local SQLite file with files beside it.
+    if settings.hosted or not settings.uses_sqlite or settings.storage_backend != "local":
         return _export_user(request, db, user, tmp)
 
     snapshot = tmp / "jobprep.db"
@@ -126,11 +129,18 @@ def _export_user(request: Request, db: Session, user: User, tmp: Path) -> FileRe
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("data.json", json.dumps(data, indent=1, default=str))
         for r in data["resumes"]:
-            path = Path(r["file_path"])
-            if path.is_file() and settings.resumes_dir.resolve() in path.resolve().parents:
-                zf.write(path, f"resumes/{path.name}")
+            content = read_file(request.app.state.storage, settings, r["file_path"])
+            if content is not None:
+                zf.writestr(f"resumes/{Path(r['file_path']).name}", content)
         for iv in data["interviews"]:
             _add_dir(zf, settings.recordings_dir / iv["id"], f"recordings/{iv['id']}")
+        # Interviewer notes as readable Markdown too (also in data.json).
+        jobs = {j["id"]: j for j in data["jobs"]}
+        for p in data["personas"]:
+            job = jobs.get(p["job_id"], {})
+            words = " ".join(x for x in (job.get("company"), job.get("role_title")) if x)
+            slug = re.sub(r"[^a-z0-9]+", "-", words.lower()).strip("-") or "job"
+            zf.writestr(f"personas/{slug}-{p['id'][:8]}.md", p["content_md"])
         zf.writestr(
             "README.txt",
             "AI Job Prep export of your account.\n"
@@ -145,9 +155,7 @@ def remove_user_files(request: Request, db: Session, user: User) -> None:
     """Delete this user's resume files and recordings (rows are deleted by the caller)."""
     settings = request.app.state.settings
     for r in db.scalars(select(Resume).where(Resume.user_id == user.id)):
-        path = Path(r.file_path)
-        if settings.resumes_dir.resolve() in path.resolve().parents:
-            path.unlink(missing_ok=True)
+        delete_file(request.app.state.storage, settings, r.file_path)
     for iv_id in db.scalars(select(Interview.id).where(Interview.user_id == user.id)):
         _remove_recordings(request, iv_id)
 

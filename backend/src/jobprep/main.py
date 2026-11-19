@@ -38,6 +38,7 @@ from jobprep.llm.routing import ProviderFactory
 from jobprep.llm.types import HealthStatus
 from jobprep.secrets import FileStore, KeyringStore, SecretStore
 from jobprep.security import LocalOnlyMiddleware
+from jobprep.storage import make_storage
 from jobprep.voice.kokoro import KokoroService
 from jobprep.voice.stt import WhisperTranscriber
 
@@ -105,6 +106,7 @@ def create_app(
 
     app = FastAPI(title="AI Job Prep", version=__version__, lifespan=lifespan)
     app.state.settings = settings
+    app.state.storage = make_storage(settings)
     app.state.secrets = secrets
     app.state.providers = ProviderFactory(secrets, ollama_url=settings.ollama_url)
     if settings.demo_llm:
@@ -116,8 +118,8 @@ def create_app(
     if settings.hosted:
         assert settings.secret_key
         app.state.cipher = make_cipher(settings.secret_key)
-    app.state.login_limiter = RateLimiter(limit=10, window=15 * 60)
-    app.state.signup_limiter = RateLimiter(limit=5, window=60 * 60)
+    app.state.login_limiter = RateLimiter("login", limit=10, window=15 * 60)
+    app.state.signup_limiter = RateLimiter("signup", limit=5, window=60 * 60)
     app.state.kokoro = KokoroService(
         settings.kokoro_dir, external_url=settings.kokoro_url, uv=settings.uv_path
     )

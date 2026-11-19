@@ -31,6 +31,33 @@ jobs:
       # Tests use FakeProvider / mocked clients only: no API key, no cost.
       - run: uv run pytest -q
 
+  # The hosted app runs on Postgres: the whole backend suite again against a real one.
+  backend-postgres:
+    name: Backend (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jobprep_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      JOBPREP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jobprep_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --extra hosted
+      - run: uv run --extra hosted pytest -q
+
   frontend:
     name: Frontend (${{ matrix.os }})
     strategy:

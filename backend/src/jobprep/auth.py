@@ -12,8 +12,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
-import time
-from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
@@ -21,10 +19,10 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from jobprep.db.models import AuthSession, User, UserSecret
+from jobprep.db.models import AuthAttempt, AuthSession, User, UserSecret
 
 COOKIE = "jobprep_session"
 MIN_PASSWORD = 10
@@ -136,21 +134,32 @@ class DbSecretStore:
 
 
 class RateLimiter:
-    """At most `limit` events per key in `window` seconds. In memory: one server process."""
+    """At most `limit` attempts per key in `window` seconds, counted in the database so
+    every server shares them. Keys are hashed; rows older than a day are pruned."""
 
-    def __init__(self, limit: int, window: float) -> None:
-        self.limit, self.window = limit, window
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+    def __init__(self, scope: str, limit: int, window: float) -> None:
+        self.scope, self.limit, self.window = scope, limit, window
 
-    def allow(self, key: str) -> bool:
-        now = time.monotonic()
-        hits = self._hits[key]
-        while hits and now - hits[0] > self.window:
-            hits.popleft()
-        if len(hits) >= self.limit:
+    def _hash(self, key: str) -> str:
+        return hashlib.sha256(f"{self.scope}|{key}".encode()).hexdigest()
+
+    def allow(self, db: Session, key: str) -> bool:
+        now = datetime.now(UTC)
+        h = self._hash(key)
+        recent = db.scalar(
+            select(func.count())
+            .select_from(AuthAttempt)
+            .where(
+                AuthAttempt.key_hash == h,
+                AuthAttempt.created_at > now - timedelta(seconds=self.window),
+            )
+        )
+        if (recent or 0) >= self.limit:
             return False
-        hits.append(now)
+        db.add(AuthAttempt(key_hash=h, created_at=now))
+        db.execute(delete(AuthAttempt).where(AuthAttempt.created_at < now - timedelta(days=1)))
+        db.commit()
         return True
 
-    def reset(self, key: str) -> None:
-        self._hits.pop(key, None)
+    def reset(self, db: Session, key: str) -> None:
+        db.execute(delete(AuthAttempt).where(AuthAttempt.key_hash == self._hash(key)))

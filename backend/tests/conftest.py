@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 
 import pytest
@@ -32,6 +33,25 @@ async def fake_validator(key: str) -> HealthStatus:
     if key == GOOD_KEY:
         return HealthStatus(True, "API key is valid.")
     return HealthStatus(False, "The API key was rejected. Check it in Settings.")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_postgres():
+    """With JOBPREP_DATABASE_URL set (CI's Postgres job), every Settings() in the tests uses
+    that database: start each test from an empty schema. SQLite runs need nothing."""
+    url = os.environ.get("JOBPREP_DATABASE_URL")
+    if not url:
+        yield
+        return
+    from sqlalchemy import create_engine, text
+
+    from jobprep.config import normalize_database_url
+
+    engine = create_engine(normalize_database_url(url))
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    engine.dispose()
+    yield
 
 
 @pytest.fixture

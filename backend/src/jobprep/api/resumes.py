@@ -20,6 +20,7 @@ from jobprep.services.resumes import (
     parse_resume,
 )
 from jobprep.services.usage import record_usage
+from jobprep.storage import resume_key
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
@@ -65,14 +66,14 @@ async def upload(
     result = await parse_resume(provider, tm, text)
 
     resume_id = new_id()
-    dest = request.app.state.settings.resumes_dir / f"{resume_id}{Path(name).suffix.lower()}"
-    dest.write_bytes(data)
+    key = resume_key(resume_id, Path(name).suffix.lower())
+    request.app.state.storage.put(key, data, file.content_type or "application/octet-stream")
     db.execute(update(Resume).where(Resume.user_id == user.id).values(is_active=False))
     r = Resume(
         id=resume_id,
         user_id=user.id,
         file_name=name,
-        file_path=str(dest),
+        file_path=key,  # a storage key (see jobprep.storage)
         extracted_text=text,
         parsed_profile=result.value.model_dump(),
         is_active=True,

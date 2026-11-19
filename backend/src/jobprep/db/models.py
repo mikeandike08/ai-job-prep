@@ -42,6 +42,17 @@ class AuthSession(IdMixin, Base):
     created_at: Mapped[datetime] = _created()
 
 
+class AuthAttempt(IdMixin, Base):
+    """Sign-in and sign-up attempts, for rate limits shared by every server. The key
+    (ip + email) is stored only as a SHA-256."""
+
+    __tablename__ = "auth_attempts"
+    key_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+
 class UserSecret(IdMixin, Base):
     """A user's own API key (hosted mode), encrypted with the server's secret key."""
 

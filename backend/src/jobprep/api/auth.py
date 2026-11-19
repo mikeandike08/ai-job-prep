@@ -92,7 +92,7 @@ def signup(body: SignupIn, request: Request, response: Response, db: DbSession) 
     s = request.app.state.settings
     if not s.signup_open:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Sign-ups are closed right now.")
-    if not request.app.state.signup_limiter.allow(_client_ip(request)):
+    if not request.app.state.signup_limiter.allow(db, _client_ip(request)):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many sign-ups. Try again later."
         )
@@ -127,7 +127,7 @@ def login(body: LoginIn, request: Request, response: Response, db: DbSession) ->
     email = body.email.strip().lower()
     limiter = request.app.state.login_limiter
     key = f"{_client_ip(request)}|{email}"
-    if not limiter.allow(key):
+    if not limiter.allow(db, key):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many attempts. Wait a few minutes and try again.",
@@ -135,7 +135,7 @@ def login(body: LoginIn, request: Request, response: Response, db: DbSession) ->
     user = db.scalars(select(User).where(func.lower(User.email) == email)).first()
     if not verify_password(user.password_hash if user else None, body.password) or user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Wrong email or password.")
-    limiter.reset(key)
+    limiter.reset(db, key)
     if user.password_hash and needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
     token, _ = start_session(db, user, s.session_days)
