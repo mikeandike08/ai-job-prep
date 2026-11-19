@@ -149,8 +149,11 @@ export function InterviewRoom() {
   useEffect(() => {
     voiceSettingsRef.current = voiceSettings
   }, [voiceSettings])
-  const browserSynth = useCallback<Synth>((text, signal) => {
-    const v = voiceSettingsRef.current
+  // The first sentence can arrive before the user's voice settings have loaded: wait for them
+  // so it's spoken in their chosen voice, not the default.
+  const settingsLoad = useRef<Promise<VoiceSettings | null>>(Promise.resolve(null))
+  const browserSynth = useCallback<Synth>(async (text, signal) => {
+    const v = voiceSettingsRef.current ?? (await settingsLoad.current)
     return browserVoice.speak(
       text,
       { voice: v?.voice ?? 'af_heart', speed: v?.speech_speed ?? 1 },
@@ -166,7 +169,13 @@ export function InterviewRoom() {
   }, [voiceOn, speech.enqueue])
 
   useEffect(() => {
-    api.voiceSettings().then(setVoiceSettings, () => {})
+    settingsLoad.current = api.voiceSettings().then(
+      (s) => {
+        setVoiceSettings(s)
+        return s
+      },
+      () => null,
+    )
     if (hosted) {
       // Only if this browser already downloaded the voice (Settings -> Voice); then warm it
       // up from the cache so the first question isn't delayed.
