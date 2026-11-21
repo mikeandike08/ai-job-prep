@@ -4,6 +4,19 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-20 (call layout)
+- The interview room looks like a video call:
+  - an interviewer tile with initials and a speaking ring;
+  - your tile with an optional webcam;
+  - live captions;
+  - a meeting-chat side panel (also the text-mode layout);
+  - a control bar.
+- Coding and design keep the work as the stage. See [[Next Round Plan]] § As built.
+
+## 2026-11-20 (transcribe while speaking)
+- Answers are cut at pauses and transcribed piece by piece while the candidate talks, so only the last few seconds remain when they stop. Live captions of your own words.
+- The voice is warmed up when the room opens, and a long first sentence is split at its first comma. See [[Voice Pipeline]].
+
 ## 2026-11-20 (interviewer realism and variety)
 - The base interviewer (v3) reacts to specifics before asking, and pushes back at least once per main question (gentle, firm, sceptical by difficulty). "Great answer" is allowed but not the default.
 - Plans list probe points.

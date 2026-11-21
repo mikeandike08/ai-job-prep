@@ -131,3 +131,32 @@ describe('InterviewRoom', () => {
     expect(screen.getByTestId('voice-bar')).toBeInTheDocument()
   })
 })
+
+describe('InterviewRoom (call layout)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.stubGlobal('WebSocket', FakeSocket)
+  })
+
+  it('names the interviewer tile, toggles the chat, and ends from the control bar', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const ws = renderRoom()
+    ws.emit({ type: 'history', interview: { ...IV, status: 'live' },
+              turns: [turn(0, 'interviewer', 'Why Kafka?')], clock: null })  // prettier-ignore
+    expect(screen.getByRole('figure', { name: /Interviewer, Interviewer/ })).toBeInTheDocument()
+    ws.emit({ type: 'interviewer', name: 'Priya' })
+    expect(screen.getByRole('figure', { name: 'Priya, Interviewer' })).toBeInTheDocument()
+    expect(screen.getByText('P')).toBeInTheDocument() // initials badge for "Priya"
+
+    const chat = screen.getByRole('button', { name: 'Chat' })
+    expect(chat).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('complementary', { name: 'Meeting chat' })).toBeInTheDocument()
+    await userEvent.click(chat)
+    expect(screen.queryByRole('complementary', { name: 'Meeting chat' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument() // typing still possible
+
+    await userEvent.click(screen.getByRole('button', { name: 'End interview' }))
+    expect(ws.sent.at(-1)).toEqual({ type: 'end' })
+  })
+})

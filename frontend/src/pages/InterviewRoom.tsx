@@ -17,6 +17,19 @@ import {
 } from '../api/client'
 import { starterCode } from '../components/codeLanguages'
 import { DesignPanel } from '../components/DesignPanel'
+import { CallButton } from '../components/call/CallButton'
+import {
+  CameraIcon,
+  CaptionsIcon,
+  ChatIcon,
+  EndIcon,
+  MicIcon,
+  SpeakerIcon,
+  StopIcon,
+} from '../components/call/icons'
+import { MeetingChat } from '../components/call/MeetingChat'
+import { ParticipantTile } from '../components/call/ParticipantTile'
+import { useCamera } from '../components/call/useCamera'
 import { ProblemPanel } from '../components/ProblemPanel'
 import type { CompareMode } from '../runner/compare'
 import { RUNNABLE, type RunLanguage } from '../runner/protocol'
@@ -26,12 +39,13 @@ import { StreamingTranscript } from '../voice/streamingTranscript'
 import { splitFirstSentence } from '../voice/firstClause'
 import { type Synth, useSpeechQueue } from '../voice/useSpeechQueue'
 import { browserVoice, browserVoiceDownloaded, browserVoiceSupported } from '../voice/browser/engine'
-import { useHosted } from '../account'
-import { boardKey, describeShort, liveElements } from '../whiteboard/board'
+import { useAccount, useHosted } from '../account'
+import { boardKey, liveElements } from '../whiteboard/board'
 
 type ServerMsg =
   | { type: 'history'; interview: Interview; turns: Turn[]; clock: Clock | null }
   | { type: 'status'; message: string }
+  | { type: 'interviewer'; name: string }
   | { type: 'problem'; problem: CodingProblem | DesignProblem }
   | {
       type: 'verify'
@@ -166,6 +180,15 @@ export function InterviewRoom() {
   const speech = useSpeechQueue(voiceOn, (m) => setError(m), hosted ? browserSynth : undefined)
   const voiceOnRef = useRef(voiceOn)
   const firstOfTurn = useRef(true)
+  // Call layout (vault: Next Round Plan § D)
+  const [chatOpen, setChatOpen] = useState(true)
+  const camera = useCamera()
+  const { me } = useAccount()
+  const [resumeName, setResumeName] = useState<string | null>(null)
+  useEffect(() => {
+    api.activeResume().then((r) => setResumeName(r?.parsed_profile?.name || null), () => {})
+  }, [])
+  const selfName = me.user?.name || resumeName || 'You'
   const enqueueRef = useRef(speech.enqueue)
   useEffect(() => {
     voiceOnRef.current = voiceOn
@@ -379,6 +402,9 @@ export function InterviewRoom() {
           )
           break
         }
+        case 'interviewer':
+          setInterview((i) => (i ? { ...i, interviewer_name: msg.name } : i))
+          break
         case 'status':
           setStatus(msg.message)
           setPhase('interviewer')
@@ -594,214 +620,136 @@ export function InterviewRoom() {
   const live = phase === 'candidate' || phase === 'interviewer'
   const showText = !voiceOn || captions
   const voiceAnswering = voiceOn && !typing && !review
-
   const showPanel = (coding || design) && phase !== 'connecting' && phase !== 'ready'
 
-  return (
-    <div className={showPanel ? 'room-split' : undefined}>
-    <div className="room">
-      <header className="room-head">
-        <div>
-          <h1>{title}</h1>
-          {interview && (
-            <p className="muted small">
-              {typeLabel(interview.type)} · {interview.difficulty} · {interview.planned_minutes} min
-              {interview.record_audio && ' · recording your answers'}
-            </p>
-          )}
-        </div>
-        <div className="row center">
-          {clock && phase !== 'ended' && (
-            <span className={`pill ${clock.phase === 'normal' ? '' : 'warn'}`} data-testid="clock">
-              {clock.used_min} / {clock.planned_min} min
-            </span>
-          )}
-          {voiceReady && phase !== 'ended' && (
-            <>
-              <button type="button" className="secondary" onClick={toggleVoice} aria-pressed={voiceOn}>
-                {voiceOn ? 'Voice on' : 'Voice off'}
-              </button>
-              {voiceOn && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setCaptions((c) => !c)}
-                  aria-pressed={captions}
-                >
-                  Captions {captions ? 'on' : 'off'}
-                </button>
-              )}
-            </>
-          )}
-          {live && (
-            <button type="button" className="secondary" onClick={end}>
-              End interview
-            </button>
-          )}
-        </div>
-      </header>
+  const interviewerName = interview?.interviewer_name || 'Interviewer'
+  const interviewerSpeaking =
+    speech.speaking || (!voiceOn && phase === 'interviewer' && !!streaming)
+  const interviewerStatus =
+    phase === 'interviewer' && !streaming && !speech.speaking ? 'thinking…' : undefined
+  const recording = mic.state === 'recording' || mic.state === 'listening'
+  const lastInterviewerLine = [...turns].reverse().find((t) => t.speaker === 'interviewer')?.text
+  // Live captions on the stage: the interviewer's words while they talk, yours while you do.
+  const caption =
+    voiceOn && captions
+      ? recording && liveText
+        ? { who: 'You', text: liveText }
+        : streaming || speech.speaking
+          ? { who: interviewerName, text: streaming || lastInterviewerLine || '' }
+          : null
+      : null
 
-      <div className="transcript" aria-live="polite">
-        {turns.map((t) =>
-          t.speaker === 'interviewer' && !showText ? (
-            <div key={`${t.seq}-${t.speaker}`} className="bubble interviewer muted">
-              <span className="who">Interviewer</span>
-              <p>🔊 (spoken)</p>
-            </div>
-          ) : (
-            <div key={`${t.seq}-${t.speaker}`} className={`bubble ${t.speaker}`}>
-              <span className="who">{t.speaker === 'interviewer' ? 'Interviewer' : 'You'}</span>
-              {t.text && <p>{t.text}</p>}
-              {t.code_snapshot != null && (
-                <p className="muted small">
-                  Shared code ({t.code_snapshot.split('\n').length} lines, {t.code_language})
-                </p>
-              )}
-              {t.diagram != null && (
-                <p className="muted small">Shared whiteboard ({describeShort(t.diagram)})</p>
-              )}
-            </div>
-          ),
-        )}
-        {streaming && showText && (
-          <div className="bubble interviewer">
-            <span className="who">Interviewer</span>
-            <p>{streaming}</p>
-          </div>
-        )}
-        {status && <p className="muted small">{status}</p>}
-        {phase === 'interviewer' && !streaming && !status && (
-          <p className="muted small">Interviewer is thinking…</p>
-        )}
-        {speech.speaking && <p className="muted small">Interviewer is speaking…</p>}
-        <div ref={bottom} />
-      </div>
-
-      {error && (
-        <p role="alert" className="error-text">
-          {error}
-        </p>
+  const notes = (
+    <>
+      {status && <p className="muted small">{status}</p>}
+      {phase === 'interviewer' && !streaming && !status && (
+        <p className="muted small">{interviewerName} is thinking…</p>
       )}
+      {speech.speaking && <p className="muted small">{interviewerName} is speaking…</p>}
+    </>
+  )
 
-      {phase === 'connecting' && <p className="muted">Connecting…</p>}
-      {phase === 'closed' && (
-        <p role="alert" className="error-text">
-          Lost connection to the app. Reload the page to continue where you left off.
-        </p>
-      )}
-      {phase === 'ready' && (
-        <div className="card stack">
-          <p>
-            When you're ready, start the interview. Answer as you would out loud: specific, in
-            your own words.{' '}
-            {voiceReady
-              ? 'The interviewer will speak, and your microphone will listen for your answer.'
-              : 'Voice isn’t set up yet (Settings → Voice), so you’ll type your answers.'}
-          </p>
-          <div>
-            <button type="button" onClick={start}>
-              Start interview
-            </button>
-          </div>
-        </div>
-      )}
-
-      {live && voiceAnswering && (
-        <div className="voice-bar card row center" data-testid="voice-bar">
-          {mic.state === 'denied' ? (
-            <p className="error-text">
-              Microphone access was blocked. Allow it in your browser, or{' '}
-              <button type="button" className="link" onClick={() => setTyping(true)}>
-                type instead
-              </button>
-              .
-            </p>
-          ) : mic.state === 'requesting' ? (
-            <p className="muted">
-              Waiting for microphone permission… Allow it in your browser to answer by voice.
-            </p>
-          ) : transcribing ? (
-            <p className="muted">Transcribing your answer…</p>
-          ) : mic.state === 'idle' ? (
-            <>
-              <button type="button" onClick={() => void mic.start()} disabled={!canAnswer}>
-                Start answering
-              </button>
-              <span className="muted small">
-                {phase === 'interviewer' || speech.speaking ? 'Wait for the question…' : ''}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="mic-level" aria-hidden>
-                <span style={{ transform: `scaleX(${mic.level})` }} />
-              </span>
-              <span className="small live-caption" aria-live="polite">
-                {liveText || (mic.state === 'listening' ? 'Listening…' : 'Recording…')}
-              </span>
-              <button type="button" onClick={mic.stop}>
-                I'm done
-              </button>
-            </>
-          )}
-          <button type="button" className="link small" onClick={() => setTyping(true)}>
-            Type instead
+  const voiceStatus = live && voiceAnswering && (
+    <div className="voice-bar row center" data-testid="voice-bar">
+      {mic.state === 'denied' ? (
+        <p className="error-text">
+          Microphone access was blocked. Allow it in your browser, or{' '}
+          <button type="button" className="link" onClick={() => setTyping(true)}>
+            type instead
           </button>
-        </div>
+          .
+        </p>
+      ) : mic.state === 'requesting' ? (
+        <p className="muted small">
+          Waiting for microphone permission… Allow it in your browser to answer by voice.
+        </p>
+      ) : transcribing ? (
+        <p className="muted small">Transcribing your answer…</p>
+      ) : mic.state === 'idle' ? (
+        <span className="muted small">
+          {phase === 'interviewer' || speech.speaking
+            ? 'Wait for the question…'
+            : 'Press Start answering when you’re ready.'}
+        </span>
+      ) : (
+        <>
+          <span className="mic-level" aria-hidden>
+            <span style={{ transform: `scaleX(${mic.level})` }} />
+          </span>
+          <span className="small live-caption" aria-live="polite">
+            {liveText || (mic.state === 'listening' ? 'Listening…' : 'Recording…')}
+          </span>
+        </>
       )}
-
-      {live && !voiceAnswering && (
-        <form className="composer" onSubmit={submit}>
-          {review && (
-            <p className="muted small composer-note">
-              Here’s what I heard. Fix anything that’s wrong, then send.
-            </p>
-          )}
-          <label htmlFor="answer" className="visually-hidden">
-            Your answer
-          </label>
-          <textarea
-            id="answer"
-            rows={3}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKey}
-            placeholder={phase === 'candidate' ? 'Type your answer… (Enter to send)' : ''}
-            disabled={phase !== 'candidate'}
-            autoFocus={!!review}
-          />
-          <div className="stack-sm">
-            <button type="submit" disabled={phase !== 'candidate' || !draft.trim()}>
-              Send
-            </button>
-            {review && (
-              <button type="button" className="link small" onClick={recordAgain}>
-                Record again
-              </button>
-            )}
-            {voiceOn && typing && !review && (
-              <button type="button" className="link small" onClick={() => setTyping(false)}>
-                Use voice
-              </button>
-            )}
-          </div>
-        </form>
-      )}
-
-      {phase === 'ended' && (
-        <div className="card stack">
-          <h2>Interview complete</h2>
-          <p className="muted">Your transcript is saved. Your feedback report is ready to write.</p>
-          <div className="row center">
-            <Link className="button" to={`/interviews/${id}/report`}>
-              See my report
-            </Link>
-            <Link to="/">Back home</Link>
-          </div>
-        </div>
+      {mic.state !== 'denied' && (
+        <button type="button" className="link small" onClick={() => setTyping(true)}>
+          Type instead
+        </button>
       )}
     </div>
-    {showPanel && design && (
+  )
+
+  const composer = live && !voiceAnswering && (
+    <form className="composer" onSubmit={submit}>
+      {review && (
+        <p className="muted small composer-note">
+          Here’s what I heard. Fix anything that’s wrong, then send.
+        </p>
+      )}
+      <label htmlFor="answer" className="visually-hidden">
+        Your answer
+      </label>
+      <textarea
+        id="answer"
+        rows={3}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={onKey}
+        placeholder={phase === 'candidate' ? 'Type your answer… (Enter to send)' : ''}
+        disabled={phase !== 'candidate'}
+        autoFocus={!!review}
+      />
+      <div className="stack-sm">
+        <button type="submit" disabled={phase !== 'candidate' || !draft.trim()}>
+          Send
+        </button>
+        {review && (
+          <button type="button" className="link small" onClick={recordAgain}>
+            Record again
+          </button>
+        )}
+        {voiceOn && typing && !review && (
+          <button type="button" className="link small" onClick={() => setTyping(false)}>
+            Use voice
+          </button>
+        )}
+      </div>
+    </form>
+  )
+
+  const interviewerTile = (size: 'large' | 'small') => (
+    <ParticipantTile
+      name={interviewerName}
+      role="Interviewer"
+      speaking={interviewerSpeaking}
+      status={interviewerStatus}
+      size={size}
+    />
+  )
+  const selfTile = (size: 'pip' | 'small') => (
+    <ParticipantTile
+      name={selfName}
+      role="You"
+      speaking={recording && mic.level > 0.15}
+      level={recording ? mic.level : 0}
+      video={camera.stream}
+      mirror
+      size={size}
+    />
+  )
+
+  const workPanel = showPanel ? (
+    design ? (
       <DesignPanel
         problem={designProblem}
         initialBoard={boardInitial}
@@ -811,8 +759,7 @@ export function InterviewRoom() {
         dirty={boardDirty}
         disabled={phase === 'ended' || phase === 'closed'}
       />
-    )}
-    {showPanel && !design && (
+    ) : (
       <ProblemPanel
         problem={problem}
         language={codeLang}
@@ -829,7 +776,157 @@ export function InterviewRoom() {
         run={run}
         onRun={() => void runTests()}
       />
-    )}
+    )
+  ) : null
+
+  return (
+    <div className={`call ${showPanel ? 'call-work' : ''} ${chatOpen ? 'chat-open' : ''}`}>
+      <header className="call-head">
+        <div>
+          <h1>{title}</h1>
+          {interview && (
+            <p className="muted small">
+              {typeLabel(interview.type)} · {interview.difficulty} · {interview.planned_minutes} min
+              {interview.record_audio && ' · recording your answers'}
+            </p>
+          )}
+        </div>
+        {clock && phase !== 'ended' && (
+          <span className={`pill ${clock.phase === 'normal' ? '' : 'warn'}`} data-testid="clock">
+            {clock.used_min} / {clock.planned_min} min
+          </span>
+        )}
+      </header>
+
+      <div className="call-body">
+        <div className="call-main">
+          {showPanel ? (
+            <div className="work-stage">
+              <div className="tile-strip">
+                {interviewerTile('small')}
+                {selfTile('small')}
+              </div>
+              {workPanel}
+            </div>
+          ) : (
+            <div className="stage">
+              {interviewerTile('large')}
+              <div className="pip">{selfTile('pip')}</div>
+              {caption && caption.text && (
+                <p className="captions" aria-hidden>
+                  <strong>{caption.who}:</strong> {caption.text}
+                </p>
+              )}
+            </div>
+          )}
+
+          {voiceStatus}
+          {camera.error && <p className="warn-text small">{camera.error}</p>}
+          {error && (
+            <p role="alert" className="error-text">
+              {error}
+            </p>
+          )}
+          {phase === 'connecting' && <p className="muted">Connecting…</p>}
+          {phase === 'closed' && (
+            <p role="alert" className="error-text">
+              Lost connection to the app. Reload the page to continue where you left off.
+            </p>
+          )}
+          {phase === 'ready' && (
+            <div className="card stack call-card">
+              <p>
+                When you're ready, start the interview. Answer as you would out loud: specific, in
+                your own words.{' '}
+                {voiceReady
+                  ? 'The interviewer will speak, and your microphone will listen for your answer.'
+                  : 'Voice isn’t set up yet (Settings → Voice), so you’ll type your answers.'}
+              </p>
+              <div>
+                <button type="button" onClick={start}>
+                  Start interview
+                </button>
+              </div>
+            </div>
+          )}
+          {phase === 'ended' && (
+            <div className="card stack call-card">
+              <h2>Interview complete</h2>
+              <p className="muted">Your transcript is saved. Your feedback report is ready to write.</p>
+              <div className="row center">
+                <Link className="button" to={`/interviews/${id}/report`}>
+                  See my report
+                </Link>
+                <Link to="/">Back home</Link>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {chatOpen && (
+          <MeetingChat
+            turns={turns}
+            interviewerName={interviewerName}
+            streaming={streaming}
+            showInterviewerText={showText}
+            notes={notes}
+            bottom={bottom}
+          >
+            {composer || undefined}
+          </MeetingChat>
+        )}
+        {!chatOpen && composer && <div className="floating-composer">{composer}</div>}
+      </div>
+
+      {phase !== 'ended' && (
+        <nav className="control-bar" aria-label="Call controls">
+          {voiceReady && voiceOn && live && voiceAnswering && (
+            mic.state === 'idle' || mic.state === 'denied' ? (
+              <CallButton
+                icon={<MicIcon />}
+                label="Start answering"
+                variant="primary"
+                onClick={() => void mic.start()}
+                disabled={!canAnswer || mic.state === 'denied'}
+              />
+            ) : (
+              <CallButton icon={<StopIcon />} label="I'm done" variant="primary" onClick={mic.stop} />
+            )
+          )}
+          {voiceReady && (
+            <CallButton
+              icon={<SpeakerIcon />}
+              label={voiceOn ? 'Voice on' : 'Voice off'}
+              pressed={voiceOn}
+              onClick={toggleVoice}
+            />
+          )}
+          {voiceReady && voiceOn && (
+            <CallButton
+              icon={<CaptionsIcon />}
+              label={`Captions ${captions ? 'on' : 'off'}`}
+              pressed={captions}
+              onClick={() => setCaptions((c) => !c)}
+            />
+          )}
+          <CallButton
+            icon={<CameraIcon />}
+            label={camera.on ? 'Camera on' : 'Camera off'}
+            pressed={camera.on}
+            onClick={() => void camera.toggle()}
+          />
+          <CallButton
+            icon={<ChatIcon />}
+            label="Chat"
+            pressed={chatOpen}
+            controls="meeting-chat"
+            onClick={() => setChatOpen((o) => !o)}
+          />
+          {live && (
+            <CallButton icon={<EndIcon />} label="End interview" variant="danger" onClick={end} />
+          )}
+        </nav>
+      )}
     </div>
   )
 }

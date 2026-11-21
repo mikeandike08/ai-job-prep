@@ -82,3 +82,23 @@ def test_plan_asks_for_probe_points():
     assert "probe points" in PLAN_SYSTEM
     fields = InterviewPlan.model_json_schema()["$defs"]["PlanSection"]["properties"]
     assert "probe_points" in fields
+
+
+def test_interviewer_name_is_exposed_for_the_call_tile(client, fake):
+    fake.json_replies = [PROFILE]
+    upload(client)
+    iv = make_interview(client, fake)
+    assert client.get(f"/api/interviews/{iv['id']}").json()["interviewer_name"] is None
+    run(client, fake, iv, ["Hi, I'm Sam.", "Ok.", "Ok."], report=False)
+    detail = client.get(f"/api/interviews/{iv['id']}").json()
+    assert detail["interviewer_name"] == "Sam"
+    # ...and the live room is told as soon as the plan exists.
+    other = make_interview(client, fake, company="Globex")
+    fake.json_replies = [PLAN]
+    fake.replies = ["Hi."]
+    with client.websocket_connect(f"/api/interviews/{other['id']}/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "start"})
+        msgs = drain_turn(ws)
+    assert {"type": "interviewer", "name": "Sam"} in msgs  # PLAN's interviewer_first_name
+    assert "focus_competencies" not in detail and "plan" not in detail  # plan stays private

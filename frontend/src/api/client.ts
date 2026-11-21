@@ -122,6 +122,7 @@ export interface Interview {
   record_audio: boolean
   include_coding: boolean
   problem: CodingProblem | DesignProblem | null
+  interviewer_name?: string | null
   cost_usd: number
   report_score: number | null
   report_partial: boolean | null
