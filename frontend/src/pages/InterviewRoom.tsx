@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState, useMemo } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   type BoardElement,
@@ -10,6 +10,7 @@ import {
   type Turn,
   type VoiceSettings,
   api,
+  speak,
   interviewSocketUrl,
   isDesignProblem,
   typeLabel,
@@ -20,7 +21,9 @@ import { ProblemPanel } from '../components/ProblemPanel'
 import type { CompareMode } from '../runner/compare'
 import { RUNNABLE, type RunLanguage } from '../runner/protocol'
 import { type RunOutcome, type RunSummary, SandboxRunner, summarize } from '../runner/runner'
-import { useRecorder } from '../voice/useRecorder'
+import { type RecorderEvents, useRecorder } from '../voice/useRecorder'
+import { StreamingTranscript } from '../voice/streamingTranscript'
+import { splitFirstSentence } from '../voice/firstClause'
 import { type Synth, useSpeechQueue } from '../voice/useSpeechQueue'
 import { browserVoice, browserVoiceDownloaded, browserVoiceSupported } from '../voice/browser/engine'
 import { useHosted } from '../account'
@@ -162,6 +165,7 @@ export function InterviewRoom() {
   }, [])
   const speech = useSpeechQueue(voiceOn, (m) => setError(m), hosted ? browserSynth : undefined)
   const voiceOnRef = useRef(voiceOn)
+  const firstOfTurn = useRef(true)
   const enqueueRef = useRef(speech.enqueue)
   useEffect(() => {
     voiceOnRef.current = voiceOn
@@ -183,7 +187,15 @@ export function InterviewRoom() {
       void browserVoiceDownloaded().then((ready) => {
         setVoiceReady(ready)
         setVoiceOn(ready)
-        if (ready) browserVoice.load().catch((e: Error) => setError(e.message))
+        // Warm up: the first synthesis compiles the model's kernels; do it now, not on Q1.
+        if (ready)
+          browserVoice
+            .load()
+            .then(() => settingsLoad.current)
+            .then((v) =>
+              browserVoice.speak('Okay.', { voice: v?.voice ?? 'af_heart', speed: 1 }),
+            )
+            .catch((e: Error) => setError(e.message))
       })
       return
     }
@@ -192,7 +204,11 @@ export function InterviewRoom() {
         const ready = s.tts_installed && s.stt_downloaded
         setVoiceReady(ready)
         setVoiceOn(ready)
-        if (ready && !s.tts_running) void api.startVoice().catch(() => {})
+        if (!ready) return
+        // Start (if needed) and warm the voice service, so the first question isn't a
+        // cold start. The result is discarded.
+        const warm = s.tts_running ? Promise.resolve() : api.startVoice().then(() => undefined)
+        void warm.then(() => speak('Okay.')).catch(() => {})
       },
       () => {},
     )
@@ -240,14 +256,30 @@ export function InterviewRoom() {
     [send, codeDirty, codeLang, code, boardDirty, boardVer],
   )
 
-  const onAudio = useCallback(
-    async (blob: Blob) => {
+  // Transcribe while speaking: each piece of the answer is transcribed as soon as it's cut
+  // (at a pause), so when the candidate stops only the last few seconds are left.
+  const [liveText, setLiveText] = useState('')
+  const transcript = useRef<StreamingTranscript | null>(null)
+  const fullRecording = useRef<{ promise: Promise<Blob>; resolve: (b: Blob) => void } | null>(null)
+  const recordsAudio = !hosted && !!interview?.record_audio
+  const getFull = () => {
+    if (!fullRecording.current) {
+      let resolve!: (b: Blob) => void
+      const promise = new Promise<Blob>((r) => (resolve = r))
+      fullRecording.current = { promise, resolve }
+    }
+    return fullRecording.current
+  }
+
+  const finishAnswer = useCallback(
+    async (t: StreamingTranscript) => {
       setTranscribing(true)
       try {
+        const text = await t.finished()
         // Browser voice: the recording never leaves the device, so there's nothing to keep.
-        const { text, audio_ref } = hosted
-          ? { text: await browserVoice.transcribe(blob), audio_ref: null }
-          : await api.transcribe(id, blob)
+        const audio_ref = recordsAudio
+          ? (await api.saveRecording(id, await getFull().promise)).audio_ref
+          : null
         if (!text.trim()) setError("I didn't catch that. Try again, or type your answer.")
         else if (voiceSettings?.review_transcript) {
           setDraft(text.trim())
@@ -257,15 +289,37 @@ export function InterviewRoom() {
         setError((e as Error).message)
       } finally {
         setTranscribing(false)
+        setLiveText('')
+        fullRecording.current = null
       }
     },
-    [id, sendAnswer, voiceSettings, hosted],
+    [id, sendAnswer, voiceSettings, recordsAudio],
+  )
+
+  const recorderEvents = useMemo<RecorderEvents>(
+    () => ({
+      onSegment: (audio, index, last) => {
+        if (index === 0 || !transcript.current) {
+          transcript.current = new StreamingTranscript(
+            (piece, previous) =>
+              hosted
+                ? browserVoice.transcribe(piece)
+                : api.transcribe(id, piece, { save: false, previous }).then((r) => r.text),
+            setLiveText,
+          )
+        }
+        transcript.current.add(audio, index, last)
+        if (last) void finishAnswer(transcript.current)
+      },
+      onDone: (full) => getFull().resolve(full),
+    }),
+    [hosted, id, finishAnswer],
   )
 
   // While coding or drawing, hands-free listening would cut people off mid-thought:
   // use click-to-talk.
   const micMode = coding || design ? 'push_to_talk' : (voiceSettings?.stt_mode ?? 'auto')
-  const mic = useRecorder(micMode, onAudio)
+  const mic = useRecorder(micMode, recorderEvents)
 
   useEffect(() => {
     const socket = new WebSocket(interviewSocketUrl(id))
@@ -378,9 +432,15 @@ export function InterviewRoom() {
           setStreaming((s) => s + msg.text)
           break
         case 'sentence':
-          if (voiceOnRef.current) enqueueRef.current(msg.text)
+          if (voiceOnRef.current) {
+            // Speak a long first sentence in two parts so audio starts sooner.
+            const parts = firstOfTurn.current ? splitFirstSentence(msg.text) : [msg.text]
+            parts.forEach((p) => enqueueRef.current(p))
+          }
+          firstOfTurn.current = false
           break
         case 'turn':
+          firstOfTurn.current = true
           setTurns((t) => [...t, msg.turn])
           setStreaming('')
           setClock(msg.clock)
@@ -676,7 +736,9 @@ export function InterviewRoom() {
               <span className="mic-level" aria-hidden>
                 <span style={{ transform: `scaleX(${mic.level})` }} />
               </span>
-              <span className="small">{mic.state === 'listening' ? 'Listening…' : 'Recording…'}</span>
+              <span className="small live-caption" aria-live="polite">
+                {liveText || (mic.state === 'listening' ? 'Listening…' : 'Recording…')}
+              </span>
               <button type="button" onClick={mic.stop}>
                 I'm done
               </button>

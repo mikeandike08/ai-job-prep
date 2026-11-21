@@ -303,6 +303,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
 }
 
+function audioForm(audio: Blob): FormData {
+  const body = new FormData()
+  const ext = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm'
+  body.append('file', audio, `answer.${ext}`)
+  return body
+}
+
 export const api = {
   me: () => request<Me>('/api/auth/me'),
   signup: (email: string, password: string) =>
@@ -355,15 +362,26 @@ export const api = {
   voiceSettings: () => request<VoiceSettings>('/api/settings/voice'),
   setVoiceSettings: (v: VoiceSettings) =>
     request<VoiceSettings>('/api/settings/voice', { method: 'PUT', body: JSON.stringify(v) }),
-  transcribe: (interviewId: string, audio: Blob) => {
-    const body = new FormData()
-    const ext = audio.type.includes('mp4') ? 'm4a' : audio.type.includes('ogg') ? 'ogg' : 'webm'
-    body.append('file', audio, `answer.${ext}`)
+  /** Transcribe an answer, or (save: false) one piece of an answer still being spoken. */
+  transcribe: (
+    interviewId: string,
+    audio: Blob,
+    opts: { save?: boolean; previous?: string } = {},
+  ) => {
+    const body = audioForm(audio)
+    if (opts.previous) body.append('previous', opts.previous)
+    const query = opts.save === false ? '?save=false' : ''
     return request<{ text: string; audio_ref: string | null }>(
-      `/api/interviews/${interviewId}/transcribe`,
+      `/api/interviews/${interviewId}/transcribe${query}`,
       { method: 'POST', body },
     )
   },
+  /** Keep a whole answer's recording (only kept when the interview records audio). */
+  saveRecording: (interviewId: string, audio: Blob) =>
+    request<{ audio_ref: string | null }>(`/api/interviews/${interviewId}/recording`, {
+      method: 'POST',
+      body: audioForm(audio),
+    }),
   usage: () => request<UsageSummary>('/api/usage/summary'),
   setBudget: (usd: number | null) =>
     request<{ monthly_budget_usd: number | null }>('/api/usage/budget', {

@@ -68,3 +68,24 @@ When hosted, the server doesn't run Kokoro or Whisper. The voice runs **in the u
 - **Bug fixed along the way:** the runtime proxy forwarded jsDelivr's *gzipped* Content-Length with decoded bytes, truncating the module, and it held a lock across the stream. Now the length is only forwarded for uncompressed responses, and there's no lock (each download writes its own temp file).
 
 **Later:** WebGPU (fp32 Kokoro is 326 MB, but much faster), `whisper-small.en` as an opt-in for accuracy, and a term list to fix "Redis".
+
+## Transcribe while speaking (2026-11-20)
+**Problem:** the owner measured that transcription was the slow part. A 2-minute answer took about a minute to transcribe after they stopped; the AI then answered in about 2 s.
+
+**How it works now:**
+- **Two recorders share the mic.**
+  - A **piece recorder** restarts at every natural pause: at least 3 s of audio, then ≥ 0.7 s of silence, with a forced cut at 30 s. Each piece is a complete file.
+  - A **whole recorder** runs only for saved recordings.
+- **Pieces are transcribed in order while you keep talking** (`voice/streamingTranscript.ts`):
+  - desktop/Docker: `POST /transcribe?save=false`;
+  - hosted: the browser worker.
+- **Boundary context:** each piece is sent with the last ~200 characters of text so far, which Whisper gets as context so words cut at a boundary survive.
+- **When you stop,** only the last piece is left to wait for.
+- **Your words show live** in the voice bar while you speak.
+- **Saved recordings:** the whole answer is uploaded once to `POST /recording`; pieces are never saved.
+
+**Faster first audio:**
+- **Warm-up:** when the room opens with voice ready, it synthesises "Okay." and discards it (server: after starting the service; browser: after loading the models).
+- **First clause:** a turn's first sentence over 90 characters is spoken in two parts, cut at its first comma (`voice/firstClause.ts`).
+
+**Not verified with a real microphone** (the pane has none). Covered by unit and room tests.

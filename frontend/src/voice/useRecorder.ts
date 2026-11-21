@@ -9,23 +9,43 @@ const SPEECH_RMS = 0.02
 const SILENCE_MS = 2200
 const MAX_MS = 4 * 60 * 1000
 
+// Transcribe while speaking (vault: Next Round Plan § A2): the answer is cut into pieces at
+// natural pauses, and each piece is transcribed while the candidate keeps talking, so only
+// the last few seconds are left when they stop.
+export const SEGMENT_PAUSE_MS = 700
+export const MIN_SEGMENT_MS = 3000
+export const MAX_SEGMENT_MS = 30000
+
 function pickMime(): string | undefined {
   const options = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
-  return options.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m))
+  return options.find(
+    (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m),
+  )
 }
 
-/** Records one answer from the microphone and hands back the audio blob. */
-export function useRecorder(mode: MicMode, onAudio: (blob: Blob) => void) {
+export interface RecorderEvents {
+  /** A finished piece of the answer, in order. `last` is the piece that ends the answer. */
+  onSegment: (audio: Blob, index: number, last: boolean) => void
+  /** The whole answer as one recording (only needed for saved recordings). */
+  onDone: (full: Blob) => void
+}
+
+/** Records one answer from the microphone, handing it back in pieces as it goes. */
+export function useRecorder(mode: MicMode, events: RecorderEvents) {
   const [state, setState] = useState<RecorderState>('idle')
   const [level, setLevel] = useState(0)
   const stream = useRef<MediaStream | null>(null)
-  const recorder = useRef<MediaRecorder | null>(null)
+  const full = useRef<MediaRecorder | null>(null)
+  const piece = useRef<MediaRecorder | null>(null)
   const ctx = useRef<AudioContext | null>(null)
   const raf = useRef<number | null>(null)
-  const onAudioRef = useRef(onAudio)
+  const cancelled = useRef(false)
+  const pieceIndex = useRef(0)
+  const finalIndex = useRef<number | null>(null)
+  const eventsRef = useRef(events)
   useEffect(() => {
-    onAudioRef.current = onAudio
-  }, [onAudio])
+    eventsRef.current = events
+  }, [events])
 
   const cleanup = useCallback(() => {
     if (raf.current) cancelAnimationFrame(raf.current)
@@ -37,13 +57,35 @@ export function useRecorder(mode: MicMode, onAudio: (blob: Blob) => void) {
     setLevel(0)
   }, [])
 
+  // One recorder per piece: each piece is a complete, independently decodable file.
+  const startPiece = useCallback((index: number) => {
+    if (!stream.current) return
+    const mime = pickMime()
+    const rec = new MediaRecorder(stream.current, mime ? { mimeType: mime } : undefined)
+    const chunks: Blob[] = []
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+    rec.onstop = () => {
+      if (cancelled.current) return
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' })
+      eventsRef.current.onSegment(blob, index, finalIndex.current === index)
+    }
+    pieceIndex.current = index
+    piece.current = rec
+    rec.start(250)
+  }, [])
+
   const stop = useCallback(() => {
-    if (recorder.current && recorder.current.state !== 'inactive') recorder.current.stop()
+    finalIndex.current = pieceIndex.current
+    const p = piece.current
+    if (p && p.state !== 'inactive') p.stop()
+    if (full.current && full.current.state !== 'inactive') full.current.stop()
   }, [])
 
   const start = useCallback(async () => {
-    if (recorder.current?.state === 'recording') return
+    if (full.current?.state === 'recording') return
     setState('requesting')
+    cancelled.current = false
+    finalIndex.current = null
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
@@ -59,14 +101,17 @@ export function useRecorder(mode: MicMode, onAudio: (blob: Blob) => void) {
     rec.onstop = () => {
       cleanup()
       setState('idle')
+      if (cancelled.current) return
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' })
-      if (blob.size > 0) onAudioRef.current(blob)
+      if (blob.size > 0) eventsRef.current.onDone(blob)
     }
-    recorder.current = rec
+    full.current = rec
     rec.start(250)
+    let index = 0
+    startPiece(index)
     setState(mode === 'auto' ? 'listening' : 'recording')
 
-    // Level meter + silence detection.
+    // Level meter, silence detection, and cutting pieces at pauses.
     const ac = new AudioContext()
     ctx.current = ac
     const analyser = ac.createAnalyser()
@@ -74,7 +119,9 @@ export function useRecorder(mode: MicMode, onAudio: (blob: Blob) => void) {
     ac.createMediaStreamSource(stream.current).connect(analyser)
     const buf = new Float32Array(analyser.fftSize)
     const startedAt = performance.now()
+    let pieceStart = startedAt
     let heardSpeech = false
+    let pieceHasSpeech = false
     let silentSince: number | null = null
     const tick = () => {
       analyser.getFloatTimeDomainData(buf)
@@ -85,27 +132,39 @@ export function useRecorder(mode: MicMode, onAudio: (blob: Blob) => void) {
       const now = performance.now()
       if (rms > SPEECH_RMS) {
         heardSpeech = true
+        pieceHasSpeech = true
         silentSince = null
         setState('recording')
-      } else if (heardSpeech && mode === 'auto') {
+      } else if (heardSpeech) {
         silentSince ??= now
-        if (now - silentSince > SILENCE_MS) return stop()
+        if (mode === 'auto' && now - silentSince > SILENCE_MS) return stop()
+      }
+      const pieceAge = now - pieceStart
+      const pausedLongEnough = silentSince !== null && now - silentSince > SEGMENT_PAUSE_MS
+      if (
+        pieceHasSpeech &&
+        pieceAge > MIN_SEGMENT_MS &&
+        (pausedLongEnough || pieceAge > MAX_SEGMENT_MS)
+      ) {
+        piece.current?.stop()
+        index += 1
+        startPiece(index)
+        pieceStart = now
+        pieceHasSpeech = false
       }
       if (now - startedAt > MAX_MS) return stop()
       raf.current = requestAnimationFrame(tick)
     }
     raf.current = requestAnimationFrame(tick)
-  }, [mode, cleanup, stop])
+  }, [mode, cleanup, stop, startPiece])
 
   const cancel = useCallback(() => {
-    const rec = recorder.current
-    if (rec && rec.state !== 'inactive') {
-      rec.onstop = () => {
-        cleanup()
-        setState('idle')
-      }
-      rec.stop()
-    }
+    cancelled.current = true
+    if (piece.current && piece.current.state !== 'inactive') piece.current.stop()
+    const rec = full.current
+    if (rec && rec.state !== 'inactive') rec.stop()
+    else cleanup()
+    setState('idle')
   }, [cleanup])
 
   useEffect(() => cancel, [cancel])
