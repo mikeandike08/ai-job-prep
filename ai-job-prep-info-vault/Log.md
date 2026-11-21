@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-20 (v0.3.1)
+- Release v0.3.1: cheaper company research (2 searches, medium effort, 450-word notes, per-company reuse) and a clear message when the database is newer than the app. The dev server now has its own data folder.
+
 ## 2026-11-19 (v0.3.0)
 - Release v0.3.0: system design, the new home page, review before sending, signed auto-updates, hosted mode (accounts, browser voice, Postgres/S3), security hardening, and the coding-score fix.
 

@@ -1,5 +1,7 @@
 # AI Job Prep — Project Home
 
+> Up next: [[To Do Today]] (AI cost per interview, 500 errors, v0.3.0 engine start bug)
+
 > Entry point for the vault. This vault is the **project memory**: plans, decisions, trade-offs, and how systems work. Claude reads from and writes to it as work progresses.
 
 ## What we're building
