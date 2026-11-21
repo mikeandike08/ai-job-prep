@@ -1,6 +1,11 @@
-## What's new in v0.3.1
-- **Cheaper company research.** Preparing an interviewer for a new job now uses at most two focused web searches, thinks less, and writes shorter notes. A new job at a company you prepared for in the last 30 days reuses that research with no web search. The shorter notes also trim the cost of every interview.
-- **A clear message instead of "exit status 3".** If the app finds data saved by a newer version, it now says so and tells you to update, instead of failing with an exit code.
+## What's new in v0.4.0
+- **A video-call interview room.**
+  - The interviewer appears as a call tile with an initials badge that lights up while it talks; you're a small tile in the corner, with an optional webcam view that stays on your computer.
+  - Live captions show on the call, the conversation is in a meeting-chat panel, and a control bar has mic, captions, camera, chat and End.
+  - Text mode uses the same layout, and coding and system design keep the editor or whiteboard as the main view.
+- **Much faster voice answers.** Your answer is transcribed while you talk, so when you stop there are only a few seconds left to process instead of a long wait. You also see your words live as you speak, and the interviewer starts speaking sooner.
+- **A more natural interviewer.** It reacts to what you actually said and pushes back when an answer leaves room: gently on easy, firmly on medium, sceptically on hard.
+- **Less repetition.** Practising the same job or company again brings new questions, revisiting at most about one in four (mostly the areas you found hardest).
 
 ## Downloads
 - **macOS (Apple Silicon)**: `*_aarch64.dmg` · **macOS (Intel)**: `*_x64.dmg`
