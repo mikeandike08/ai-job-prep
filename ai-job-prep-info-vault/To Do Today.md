@@ -1,6 +1,6 @@
 # To do today (2026-11-19)
 
-Back to [[00 - Project Home]] · Reported by the owner after installing **v0.3.0**. Not started: pick these up later today.
+Back to [[00 - Project Home]] · Reported by the owner after installing **v0.3.0**. Items 1–3 shipped in v0.3.1; items 4–7 are planned in [[Next Round Plan]].
 
 ## 1. Cut AI cost per interview (high priority)
 **Problem:** pressing *Start interview* cost **about $0.20 just for the company research**.

@@ -4,6 +4,11 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-20 (interviewer realism and variety)
+- The base interviewer (v3) reacts to specifics before asking, and pushes back at least once per main question (gentle, firm, sceptical by difficulty). "Great answer" is allowed but not the default.
+- Plans list probe points.
+- Repeat practice for the same job/company sends the planner earlier questions, focus areas and weak areas: at most about 1 in 4 revisited, weakest first. See [[Next Round Plan]].
+
 ## 2026-11-20 (v0.3.1)
 - Release v0.3.1: cheaper company research (2 searches, medium effort, 450-word notes, per-company reuse) and a clear message when the database is newer than the app. The dev server now has its own data folder.
 
