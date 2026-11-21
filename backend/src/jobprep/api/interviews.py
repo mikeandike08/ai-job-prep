@@ -41,6 +41,7 @@ from jobprep.db.models import (
     InterviewTurn,
     Job,
     Persona,
+    Report,
     Resume,
     User,
     UserSettings,
@@ -62,12 +63,15 @@ from jobprep.services.interviews import (
     Difficulty,
     InterviewPlan,
     InterviewType,
+    PastInterview,
     app_note,
+    asked_questions,
     build_messages,
     build_system,
     clock_for,
     has_coding,
     has_design,
+    history_note,
     latest_code,
     latest_diagram,
     make_plan,
@@ -291,7 +295,8 @@ class _Session:
                     self._used_problem_ids(),
                     job.company if job else None,
                 )
-            plan = await make_plan(provider, tm, self.iv, persona_md, resume, note)
+            history = history_note(self._past_interviews())
+            plan = await make_plan(provider, tm, self.iv, persona_md, resume, note, history)
             self.iv.plan = {**plan.value.model_dump(), "problem_style": style}
             if has_design(self.iv):
                 self._set_design(style, plan.value)
@@ -413,6 +418,50 @@ class _Session:
         if previous and previous[0].get("source") == "bank":
             return "tailored"
         return "classic"
+
+    def _past_interviews(self, per_kind: int = 3) -> list[PastInterview]:
+        """This user's newest earlier interviews for the same job, then others at the same
+        company (up to `per_kind` each), with what was asked and what went badly."""
+        job = self.db.get(Job, self.iv.job_id) if self.iv.job_id else None
+        company = (job.company or "").strip().lower() if job else ""
+        rows = self.db.scalars(
+            select(Interview)
+            .where(Interview.user_id == self.iv.user_id, Interview.id != self.iv.id)
+            .order_by(Interview.created_at.desc())
+            .limit(50)
+        )
+        picked: dict[str, list[tuple[Interview, str]]] = {"same job": [], "same company": []}
+        for other in rows:
+            if self.iv.job_id and other.job_id == self.iv.job_id:
+                kind = "same job"
+            else:
+                other_job = self.db.get(Job, other.job_id) if other.job_id else None
+                other_company = (other_job.company or "").strip().lower() if other_job else ""
+                if not company or other_company != company:
+                    continue
+                kind = "same company"
+            if len(picked[kind]) < per_kind:
+                picked[kind].append((other, kind))
+        out = []
+        for other, kind in picked["same job"] + picked["same company"]:
+            questions = asked_questions(_turns(self.db, other.id))
+            if not questions:
+                continue  # never really started
+            report = self.db.scalars(
+                select(Report)
+                .where(Report.interview_id == other.id)
+                .order_by(Report.created_at.desc())
+            ).first()
+            weak = [str(i.get("title", "")) for i in (report.improvements if report else [])]
+            out.append(
+                PastInterview(
+                    label=f"{kind}, {other.created_at:%Y-%m-%d}, {other.type}",
+                    focus=list((other.plan or {}).get("focus_competencies") or []),
+                    questions=questions,
+                    weak_areas=[w for w in weak if w],
+                )
+            )
+        return out
 
     def _set_design(self, style: str, plan: InterviewPlan) -> None:
         """The tailored prompt if usable, else the planner's classic pick, else a random one."""

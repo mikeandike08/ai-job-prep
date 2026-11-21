@@ -28,9 +28,12 @@ def test_app_notes():
 
 def test_base_persona_loads():
     body, version = load_base()
-    assert version == "2"
+    assert version == "3"
     assert body.startswith("# Base interviewer")
     assert "question at a time" in body.lower()
+    # v3: react to specifics and push back, scaled by difficulty; praise allowed but not default
+    assert "Push back" in body and "sceptical and demanding at *hard*" in body
+    assert "must not be your default" in body
 
 
 def test_sources_and_cleaning():
