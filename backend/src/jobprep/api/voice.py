@@ -7,7 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -167,19 +167,26 @@ def set_voice_settings(body: VoiceSettings, db: DbSession, user: CurrentUser) ->
 
 @router.post("/api/interviews/{iv_id}/transcribe", dependencies=[LocalOnly])
 async def transcribe(
-    iv_id: str, file: UploadFile, request: Request, db: DbSession, user: CurrentUser
+    iv_id: str,
+    file: UploadFile,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    save: bool = True,
+    previous: str = Form(default="", max_length=2000),
 ) -> TranscriptOut:
+    """Transcribe an answer, or (save=false) one piece of an answer still being spoken.
+    `previous` is the text transcribed so far, given to Whisper as context."""
     iv = _owned(db, user, iv_id)
-    data = await file.read()
-    if not data:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="No audio received.")
-    if len(data) > MAX_AUDIO_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="That answer is too long.")
+    data = await _read_audio(file)
 
     resume = db.get(Resume, iv.resume_id) if iv.resume_id else None
     persona = db.get(Persona, iv.persona_id) if iv.persona_id else None
     skills = (resume.parsed_profile or {}).get("skills", []) if resume else []
     prompt = vocabulary_prompt(skills, persona.content_md if persona else "")
+    if previous.strip():
+        # Whisper reads the end of the prompt most: keep the running text last.
+        prompt = f"{prompt} {previous.strip()[-200:]}".strip()
     try:
         text = await _stt(request).transcribe(data, prompt)
     except Exception as e:  # decoding or model errors
@@ -188,11 +195,40 @@ async def transcribe(
             detail="Couldn't understand that recording. Try again or type your answer.",
         ) from e
 
-    audio_ref = None
-    if iv.record_audio:
-        ctype = (file.content_type or "audio/webm").split(";")[0]
-        audio_ref = f"{new_id()}{AUDIO_TYPES.get(ctype, '.webm')}"
-        folder = request.app.state.settings.recordings_dir / iv.id
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / audio_ref).write_bytes(data)
+    audio_ref = _save_recording(request, iv, file, data) if save and iv.record_audio else None
     return TranscriptOut(text=text, audio_ref=audio_ref)
+
+
+class RecordingOut(BaseModel):
+    audio_ref: str | None
+
+
+@router.post("/api/interviews/{iv_id}/recording", dependencies=[LocalOnly])
+async def save_recording(
+    iv_id: str, file: UploadFile, request: Request, db: DbSession, user: CurrentUser
+) -> RecordingOut:
+    """Keep a whole answer's recording (when the interview records audio). Its text came
+    from transcribing the pieces as they were spoken."""
+    iv = _owned(db, user, iv_id)
+    data = await _read_audio(file)
+    return RecordingOut(
+        audio_ref=_save_recording(request, iv, file, data) if iv.record_audio else None
+    )
+
+
+async def _read_audio(file: UploadFile) -> bytes:
+    data = await file.read()
+    if not data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="No audio received.")
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="That answer is too long.")
+    return data
+
+
+def _save_recording(request: Request, iv, file: UploadFile, data: bytes) -> str:
+    ctype = (file.content_type or "audio/webm").split(";")[0]
+    audio_ref = f"{new_id()}{AUDIO_TYPES.get(ctype, '.webm')}"
+    folder = request.app.state.settings.recordings_dir / iv.id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / audio_ref).write_bytes(data)
+    return audio_ref

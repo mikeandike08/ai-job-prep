@@ -4,14 +4,27 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InterviewRoom } from './InterviewRoom'
 
-// Stand-in recorder: the test "speaks" by calling the onAudio the room registered.
-const recorder = vi.hoisted(() => ({ onAudio: null as ((b: Blob) => void) | null }))
-vi.mock('../voice/useRecorder', () => ({
-  useRecorder: (_mode: string, onAudio: (b: Blob) => void) => {
-    recorder.onAudio = onAudio
-    return { state: 'idle', level: 0, start: async () => {}, stop: () => {}, cancel: () => {} }
+// Stand-in recorder: the test "speaks" by handing the room a finished answer.
+const recorder = vi.hoisted(() => ({
+  state: 'idle' as string,
+  events: null as null | {
+    onSegment: (b: Blob, i: number, last: boolean) => void
+    onDone: (b: Blob) => void
   },
 }))
+vi.mock('../voice/useRecorder', () => ({
+  useRecorder: (_mode: string, events: typeof recorder.events) => {
+    recorder.events = events
+    return { state: recorder.state, level: 0, start: async () => {}, stop: () => {}, cancel: () => {} }
+  },
+}))
+
+/** One spoken answer: its only piece (also the last), then the whole recording. */
+function speakAnswer() {
+  const audio = new Blob(['x'], { type: 'audio/webm' })
+  recorder.events?.onSegment(audio, 0, true)
+  recorder.events?.onDone(audio)
+}
 
 class FakeSocket {
   static last: FakeSocket
@@ -45,8 +58,10 @@ function setup(review: boolean) {
       : url.endsWith('/api/settings/voice')
         ? { voice: 'af_heart', speech_speed: 1, stt_mode: 'push_to_talk',
             record_audio_default: false, review_transcript: review }
-        : url.endsWith('/transcribe')
-          ? { text: 'I used Kafka for the event bus', audio_ref: 'a1.webm' }
+        : url.includes('/transcribe') // pieces: text only, nothing saved
+          ? { text: 'I used Kafka for the event bus', audio_ref: null }
+          : url.endsWith('/recording') // the whole answer, saved once
+            ? { audio_ref: 'a1.webm' }
           : {}
     return Promise.resolve(new Response(JSON.stringify(body)))
   })  // prettier-ignore
@@ -67,7 +82,7 @@ function setup(review: boolean) {
   return ws
 }
 
-const speak = () => act(async () => recorder.onAudio?.(new Blob(['x'], { type: 'audio/webm' })))
+const speak = () => act(async () => speakAnswer())
 
 describe('review spoken answers', () => {
   beforeEach(() => {
@@ -108,5 +123,69 @@ describe('review spoken answers', () => {
       text: 'I used Kafka for the event bus',
       audio_ref: 'a1.webm',
     })
+  })
+})
+
+describe('transcribe while speaking', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.stubGlobal('WebSocket', FakeSocket)
+  })
+
+  it('shows words live, sends context with each piece, and saves the recording once', async () => {
+    const calls: { url: string; previous: string | null }[] = []
+    const pieces = ['I used Kafka', 'for the event bus.']
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const body = init?.body instanceof FormData ? init.body : null
+      if (url.includes('/transcribe') || url.endsWith('/recording')) {
+        calls.push({ url, previous: (body?.get('previous') as string) ?? null })
+      }
+      const json = url.endsWith('/api/voice/status')
+        ? { tts_installed: true, tts_running: true, tts_managed: true, tts_detail: '',
+            stt_downloaded: true, stt_model: 'small.en' }
+        : url.endsWith('/api/settings/voice')
+          ? { voice: 'af_heart', speech_speed: 1, stt_mode: 'push_to_talk',
+              record_audio_default: false, review_transcript: false }
+          : url.includes('/transcribe')
+            ? { text: pieces.shift(), audio_ref: null }
+            : url.endsWith('/recording')
+              ? { audio_ref: 'whole.webm' }
+              : {}
+      return new Response(JSON.stringify(json))
+    })  // prettier-ignore
+    render(
+      <MemoryRouter initialEntries={['/interviews/iv1']}>
+        <Routes>
+          <Route path="/interviews/:id" element={<InterviewRoom />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const ws = FakeSocket.last
+    ws.emit({ type: 'history', interview: IV, clock: null,
+              turns: [{ seq: 0, speaker: 'interviewer', text: 'Why Kafka?', created_at: IV.created_at }] })  // prettier-ignore
+    await screen.findByTestId('voice-bar')
+
+    const audio = new Blob(['x'], { type: 'audio/webm' })
+    recorder.state = 'recording'
+    await act(async () => recorder.events?.onSegment(audio, 0, false))
+    expect(await screen.findByText('I used Kafka')).toBeInTheDocument() // while still talking
+    expect(ws.sent.some((m) => m.type === 'answer')).toBe(false)
+
+    recorder.state = 'idle'
+    await act(async () => {
+      recorder.events?.onSegment(audio, 1, true)
+      recorder.events?.onDone(audio)
+    })
+    await vi.waitFor(() =>
+      expect(ws.sent.find((m) => m.type === 'answer')).toMatchObject({
+        text: 'I used Kafka for the event bus.',
+        audio_ref: 'whole.webm',
+      }),
+    )
+    const transcribes = calls.filter((c) => c.url.includes('/transcribe'))
+    expect(transcribes.map((c) => c.url.endsWith('?save=false'))).toEqual([true, true])
+    expect(transcribes[1].previous).toBe('I used Kafka')
+    expect(calls.filter((c) => c.url.endsWith('/recording'))).toHaveLength(1)
   })
 })

@@ -295,3 +295,34 @@ async def test_parent_watchdog(monkeypatch):
     proc.wait()
     await asyncio.wait_for(task, 2)
     assert fired and not lifecycle.process_alive(proc.pid)
+
+
+def test_pieces_are_transcribed_with_context_and_recording_saved_once(
+    app, client, fake, stt, settings
+):
+    """Transcribe-while-speaking: pieces aren't saved; the whole answer is saved once."""
+    iv = setup_interview(client, fake)
+    with app.state.db.session_factory() as db:
+        from jobprep.db.models import Interview
+
+        db.get(Interview, iv["id"]).record_audio = True
+        db.commit()
+    url = f"/api/interviews/{iv['id']}/transcribe?save=false"
+    piece = {"file": ("p.webm", b"piece-2", "audio/webm")}
+    r = client.post(url, files=piece, data={"previous": "I led the migration"})
+    assert r.status_code == 200 and r.json()["audio_ref"] is None
+    _, prompt = stt.calls[-1]
+    assert prompt.endswith("I led the migration")  # running text last, for context
+    assert not (settings.recordings_dir / iv["id"]).exists()
+
+    whole = {"file": ("a.webm", b"whole-answer", "audio/webm")}
+    saved = client.post(f"/api/interviews/{iv['id']}/recording", files=whole).json()["audio_ref"]
+    assert (settings.recordings_dir / iv["id"] / saved).read_bytes() == b"whole-answer"
+    assert len(stt.calls) == 1  # saving doesn't transcribe again
+
+
+def test_recording_not_saved_when_interview_does_not_record(client, fake, stt):
+    iv = setup_interview(client, fake)
+    files = {"file": ("a.webm", b"whole", "audio/webm")}
+    r = client.post(f"/api/interviews/{iv['id']}/recording", files=files)
+    assert r.status_code == 200 and r.json()["audio_ref"] is None

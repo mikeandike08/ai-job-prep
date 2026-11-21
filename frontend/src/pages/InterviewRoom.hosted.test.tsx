@@ -4,10 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountContext } from '../account'
 import { InterviewRoom } from './InterviewRoom'
 
-const recorder = vi.hoisted(() => ({ onAudio: null as ((b: Blob) => void) | null }))
+const recorder = vi.hoisted(() => ({
+  events: null as null | {
+    onSegment: (b: Blob, i: number, last: boolean) => void
+    onDone: (b: Blob) => void
+  },
+}))
 vi.mock('../voice/useRecorder', () => ({
-  useRecorder: (_mode: string, onAudio: (b: Blob) => void) => {
-    recorder.onAudio = onAudio
+  useRecorder: (_mode: string, events: typeof recorder.events) => {
+    recorder.events = events
     return { state: 'idle', level: 0, start: async () => {}, stop: () => {}, cancel: () => {} }
   },
 }))
@@ -21,6 +26,13 @@ vi.mock('../voice/browser/engine', () => ({
   browserVoiceDownloaded: async () => true,
   browserVoiceSupported: () => true,
 }))
+
+/** One spoken answer: its only piece (also the last), then the whole recording. */
+function speakAnswer() {
+  const audio = new Blob(['x'], { type: 'audio/webm' })
+  recorder.events?.onSegment(audio, 0, true)
+  recorder.events?.onDone(audio)
+}
 
 class FakeSocket {
   static last: FakeSocket
@@ -91,7 +103,7 @@ describe('InterviewRoom (hosted: browser voice)', () => {
       ),
     )
 
-    await act(async () => recorder.onAudio?.(new Blob(['x'], { type: 'audio/webm' })))
+    await act(async () => speakAnswer())
     expect(engine.transcribe).toHaveBeenCalledOnce()
     expect(ws.sent.at(-1)).toMatchObject({ type: 'answer', text: 'I sharded the queue by tenant', audio_ref: null })
     expect(paths.some((p) => p.includes('transcribe') || p.startsWith('/api/voice/'))).toBe(false)
