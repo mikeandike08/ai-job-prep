@@ -64,3 +64,25 @@ def test_foreign_keys_enforced(settings):
         with pytest.raises(IntegrityError):
             s.commit()
     db.dispose()
+
+
+def test_refuses_database_from_a_newer_version(settings, capfd):
+    """A dev build or newer app migrated this database: say so, don't crash cryptically."""
+    import pytest
+    from sqlalchemy import create_engine, text
+
+    from jobprep.db.migrate import DatabaseTooNewError
+    from jobprep.main import create_app
+    from tests.conftest import LocalTestClient
+
+    settings.ensure_dirs()
+    upgrade_to_head(settings.database_url)
+    engine = create_engine(settings.database_url)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num = 'ffffffffffff'"))
+    engine.dispose()
+    with pytest.raises(DatabaseTooNewError, match="newer version"):
+        upgrade_to_head(settings.database_url)
+    with pytest.raises(DatabaseTooNewError), LocalTestClient(create_app(settings)):
+        pass
+    assert "JOBPREP_FATAL: Your data was saved by a newer version" in capfd.readouterr().err
