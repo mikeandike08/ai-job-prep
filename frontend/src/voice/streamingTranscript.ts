@@ -6,6 +6,17 @@
  */
 export type TranscribePiece = (audio: Blob, previous: string) => Promise<string>
 
+/** A piece that takes longer than this is skipped, so "Transcribing…" can never hang. */
+export const PIECE_TIMEOUT_MS = 30_000
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Transcription took too long.')), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
 export class StreamingTranscript {
   private parts: string[] = []
   private chain: Promise<void> = Promise.resolve()
@@ -16,10 +27,16 @@ export class StreamingTranscript {
 
   private readonly transcribe: TranscribePiece
   private readonly onUpdate: (text: string) => void
+  private readonly timeoutMs: number
 
-  constructor(transcribe: TranscribePiece, onUpdate: (text: string) => void = () => {}) {
+  constructor(
+    transcribe: TranscribePiece,
+    onUpdate: (text: string) => void = () => {},
+    timeoutMs = PIECE_TIMEOUT_MS,
+  ) {
     this.transcribe = transcribe
     this.onUpdate = onUpdate
+    this.timeoutMs = timeoutMs
     this.done = new Promise((resolve) => {
       this.settle = resolve
     })
@@ -35,7 +52,9 @@ export class StreamingTranscript {
       try {
         // A piece can be silence only (e.g. the pause before "I'm done"): nothing to send.
         this.parts[index] =
-          audio.size > 0 ? (await this.transcribe(audio, this.text.slice(-200))).trim() : ''
+          audio.size > 0
+            ? (await withTimeout(this.transcribe(audio, this.text.slice(-200)), this.timeoutMs)).trim()
+            : ''
       } catch (e) {
         this.error = e as Error
         this.parts[index] = ''
@@ -43,6 +62,11 @@ export class StreamingTranscript {
       this.onUpdate(this.text)
       if (this.lastIndex !== null && this.parts.length > this.lastIndex) this.settle?.()
     })
+  }
+
+  /** True when some piece couldn't be transcribed: the text may have a gap. */
+  get failed(): boolean {
+    return this.error !== null
   }
 
   /** The whole answer's text. Rejects only if nothing could be transcribed at all. */

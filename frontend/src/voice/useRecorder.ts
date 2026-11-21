@@ -11,10 +11,11 @@ const MAX_MS = 4 * 60 * 1000
 
 // Transcribe while speaking (vault: Next Round Plan § A2): the answer is cut into pieces at
 // natural pauses, and each piece is transcribed while the candidate keeps talking, so only
-// the last few seconds are left when they stop.
-export const SEGMENT_PAUSE_MS = 700
-export const MIN_SEGMENT_MS = 3000
-export const MAX_SEGMENT_MS = 30000
+// the last few seconds are left when they stop. Short pieces keep that tail short even for
+// people who barely pause; each piece gets the text so far as context, so accuracy holds.
+export const SEGMENT_PAUSE_MS = 500
+export const MIN_SEGMENT_MS = 2000
+export const MAX_SEGMENT_MS = 10000
 
 function pickMime(): string | undefined {
   const options = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
@@ -26,7 +27,7 @@ function pickMime(): string | undefined {
 export interface RecorderEvents {
   /** A finished piece of the answer, in order. `last` is the piece that ends the answer. */
   onSegment: (audio: Blob, index: number, last: boolean) => void
-  /** The whole answer as one recording (only needed for saved recordings). */
+  /** The whole answer as one recording (only needed for saved recordings; may be empty). */
   onDone: (full: Blob) => void
 }
 
@@ -75,6 +76,9 @@ export function useRecorder(mode: MicMode, events: RecorderEvents) {
   }, [])
 
   const stop = useCallback(() => {
+    // Stop cutting pieces first: a cut after this point would start a piece nobody waits for.
+    if (raf.current) cancelAnimationFrame(raf.current)
+    raf.current = null
     finalIndex.current = pieceIndex.current
     const p = piece.current
     if (p && p.state !== 'inactive') p.stop()
@@ -103,7 +107,8 @@ export function useRecorder(mode: MicMode, events: RecorderEvents) {
       setState('idle')
       if (cancelled.current) return
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' })
-      if (blob.size > 0) eventsRef.current.onDone(blob)
+      // Always reported, even when empty, so nothing waits on it forever.
+      eventsRef.current.onDone(blob)
     }
     full.current = rec
     rec.start(250)

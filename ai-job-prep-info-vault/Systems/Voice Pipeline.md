@@ -74,7 +74,7 @@ When hosted, the server doesn't run Kokoro or Whisper. The voice runs **in the u
 
 **How it works now:**
 - **Two recorders share the mic.**
-  - A **piece recorder** restarts at every natural pause: at least 3 s of audio, then ≥ 0.7 s of silence, with a forced cut at 30 s. Each piece is a complete file.
+  - A **piece recorder** restarts at every natural pause: at least 2 s of audio, then ≥ 0.5 s of silence, with a forced cut at 10 s (was 3 s / 0.7 s / 30 s until 2026-11-21). Each piece is a complete file.
   - A **whole recorder** runs only for saved recordings.
 - **Pieces are transcribed in order while you keep talking** (`voice/streamingTranscript.ts`):
   - desktop/Docker: `POST /transcribe?save=false`;
@@ -89,3 +89,19 @@ When hosted, the server doesn't run Kokoro or Whisper. The voice runs **in the u
 - **First clause:** a turn's first sentence over 90 characters is spoken in two parts, cut at its first comma (`voice/firstClause.ts`).
 
 **Not verified with a real microphone** (the pane has none). Covered by unit and room tests.
+
+## Speed and hang fixes (2026-11-21)
+**Reported:** on the owner's PC, "Transcribing…" spun for over 2 minutes with v0.4.0.
+
+**Measured on the Mac (M5)**, with a fake mic playing a recorded answer in the browser pane:
+- Whisper `small.en`, model loaded: 1.4 s for 20 s of audio, 4 s for 60 s.
+- Continuous speech used to go as one big piece (only cut at 30 s); now it goes in 10 s pieces, and the last piece was ready 49 ms after the speech ended. The answer is sent about 2.3 s after you stop, which is mostly the 2.2 s silence wait in hands-free mode ("I'm done" skips it).
+- Kokoro: MP3 encoding was over half the time. A long sentence took 1.1 s as MP3 and 0.46 s as WAV, so speech is now **WAV**. A cold Kokoro start is about 8 s.
+
+**Changes:**
+- **Nothing can hang:** each piece times out after 30 s and is skipped. If any piece failed, the answer opens for review instead of being sent with a gap. The whole-answer recording is always reported, even when empty (an empty one used to make saving wait forever). Pressing "I'm done" stops piece cutting first.
+- **Warm start:** at app launch, Whisper is loaded and run once on silence, and Kokoro starts in the background. Both used to start only with the first answer or when the room opened.
+- **Diagnosable:** the app's own log lines now reach `backend.log`: `speech recognition ready in X s` and `transcribed X s of audio in Y s`. Before, only uvicorn's lines were written there.
+- **Mic retry:** after a blocked microphone prompt, "Start answering" asks again instead of staying disabled.
+
+**Still unknown:** the exact cause on the PC. Its `backend.log` (`%APPDATA%\AIJobPrep\logs\backend.log`) will show the timings once it runs this build.
