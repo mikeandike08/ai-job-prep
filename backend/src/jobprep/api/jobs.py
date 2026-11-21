@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jobprep.db.models import Job, Persona, User, UserSettings
 from jobprep.deps import CurrentUser, DbSession, Providers
 from jobprep.llm.routing import ProviderFactory
 from jobprep.personas import extract_sources, load_base
-from jobprep.services.personas import build_persona, description_hash
+from jobprep.services.personas import REUSE_RESEARCH_DAYS, build_persona, description_hash
 from jobprep.services.usage import record_usage
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
@@ -140,7 +140,10 @@ async def ensure_persona(
     provider, tm = providers.for_task(
         "persona_build", settings_row.task_models if settings_row else None
     )
-    built = await build_persona(provider, tm, job)
+    earlier = _recent_company_research(db, user, job)
+    built = await build_persona(
+        provider, tm, job, earlier_notes=earlier.content_md if earlier else None
+    )
     _, base_version = load_base()
     p = Persona(
         job_id=job.id,
@@ -164,6 +167,32 @@ async def ensure_persona(
     if export_dir is not None:
         _export(export_dir, job, p)
     return p
+
+
+def _recent_company_research(db: Session, user: User, job: Job) -> Persona | None:
+    """This user's newest web-researched notes for the same company (another job), if recent.
+    Reusing them skips the web search, which is most of research's cost."""
+    company = (job.company or "").strip().lower()
+    if not company:
+        return None
+    since = datetime.now(UTC) - timedelta(days=REUSE_RESEARCH_DAYS)
+    rows = db.scalars(
+        select(Persona)
+        .join(Job, Persona.job_id == Job.id)
+        .where(
+            Job.user_id == user.id,
+            Job.id != job.id,
+            func.lower(func.trim(Job.company)) == company,
+        )
+        .order_by(Persona.created_at.desc())
+    )
+    for p in rows:
+        made = p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC)
+        if made < since:
+            break  # newest first: the rest are older still
+        if p.research_sources:  # only notes that came from real research
+            return p
+    return None
 
 
 def _export(export_dir, job: Job, p: Persona) -> None:

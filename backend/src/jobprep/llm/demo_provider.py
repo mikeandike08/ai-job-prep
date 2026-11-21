@@ -198,7 +198,7 @@ class DemoProvider:
     capabilities = Capabilities(structured_output=True)
 
     async def stream_chat(self, req: ChatRequest) -> AsyncIterator[ChatEvent]:
-        is_persona = any("base_instructions" in p.text for p in req.system)
+        is_persona = any("<interviewer>" in p.text for p in req.system)
         assistant_turns = sum(1 for m in req.messages if m.role == "assistant")
         text = PERSONA if is_persona else LINES[min(assistant_turns, len(LINES) - 1)]
         splitter = SentenceSplitter()
