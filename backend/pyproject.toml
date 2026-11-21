@@ -1,6 +1,6 @@
 [project]
 name = "ai-job-prep-backend"
-version = "0.3.1"
+version = "0.4.0"
 description = "Backend for AI Job Prep: mock SWE interviews with an LLM interviewer"
 requires-python = ">=3.12"
 dependencies = [

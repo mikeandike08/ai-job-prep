@@ -4,6 +4,9 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-20 (v0.4.0)
+- Release v0.4.0: the call-style room, transcription while speaking, the more natural interviewer, and varied repeat questions.
+
 ## 2026-11-20 (call layout)
 - The interview room looks like a video call:
   - an interviewer tile with initials and a speaking ring;
