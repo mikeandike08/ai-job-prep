@@ -137,10 +137,16 @@ fn start_server(app: &AppHandle, win: &WebviewWindow) -> Result<(), String> {
             return Ok(());
         }
         if let Some(Ok(Some(status))) = state.child.lock().unwrap().as_mut().map(|c| c.try_wait()) {
-            return Err(format!(
-                "The app engine stopped ({status}). See {}",
-                data.join("logs").join("backend.log").display()
-            ));
+            let log_path = data.join("logs").join("backend.log");
+            // The engine prints one "JOBPREP_FATAL: ..." line for problems people can fix.
+            if let Some(reason) = std::fs::read_to_string(&log_path).ok().and_then(|log| {
+                log.lines()
+                    .rev()
+                    .find_map(|l| l.strip_prefix("JOBPREP_FATAL: ").map(str::to_string))
+            }) {
+                return Err(reason);
+            }
+            return Err(format!("The app engine stopped ({status}). See {}", log_path.display()));
         }
         std::thread::sleep(Duration::from_millis(300));
     }

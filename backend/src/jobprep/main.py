@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -28,9 +29,9 @@ from jobprep.api import (
 )
 from jobprep.api import settings as settings_api
 from jobprep.auth import RateLimiter, make_cipher
-from jobprep.config import Settings, get_settings
+from jobprep.config import APP_NAME, Settings, default_data_dir, get_settings
 from jobprep.db.base import Database
-from jobprep.db.migrate import upgrade_to_head
+from jobprep.db.migrate import DatabaseTooNewError, upgrade_to_head
 from jobprep.deps import KeyValidator, ensure_default_user
 from jobprep.lifecycle import watch_parent
 from jobprep.llm.base import LLMError
@@ -83,7 +84,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.ensure_dirs()
-        upgrade_to_head(settings.database_url)
+        try:
+            upgrade_to_head(settings.database_url)
+        except DatabaseTooNewError as e:
+            # One line the desktop launcher looks for and shows in its window.
+            print(f"JOBPREP_FATAL: {e}", file=sys.stderr, flush=True)
+            raise
         db = Database(settings.database_url)
         if not settings.hosted:
             ensure_default_user(db)  # hosted: users sign up instead
@@ -197,10 +203,19 @@ def mount_frontend(app: FastAPI, static_dir: Path) -> None:
 
 
 def run() -> None:
-    """`uv run jobprep`: start the dev server (auto-reload)."""
+    """`uv run jobprep`: start the dev server (auto-reload).
+
+    Uses its own data folder (AIJobPrep-dev) unless JOBPREP_DATA_DIR is set, so a dev build
+    never migrates the installed app's database ahead of it (that broke v0.2.0 on launch)."""
+    import os
+
     import uvicorn
 
+    if "JOBPREP_DATA_DIR" not in os.environ:
+        os.environ["JOBPREP_DATA_DIR"] = str(default_data_dir().with_name(APP_NAME + "-dev"))
+        get_settings.cache_clear()
     s = get_settings()
+    print(f"Dev data folder: {s.data_dir}", flush=True)
     uvicorn.run("jobprep.main:create_app", factory=True, host=s.host, port=s.port, reload=True)
 
 
