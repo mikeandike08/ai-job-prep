@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Protocol
+
+log = logging.getLogger("jobprep.stt")
 
 DEFAULT_MODEL = "small.en"
 MAX_PROMPT_CHARS = 600
@@ -53,16 +57,36 @@ class WhisperTranscriber:
     def download(self) -> None:
         self._load()
 
+    def warm_up(self) -> None:
+        """Load the model and run it once on silence, so the first real answer doesn't pay
+        for loading (about 1 s here, much more on slower PCs)."""
+        import numpy as np  # comes with faster-whisper
+
+        started = time.perf_counter()
+        model = self._load()
+        silence = np.zeros(16000, dtype=np.float32)
+        list(model.transcribe(silence, beam_size=1, without_timestamps=True)[0])
+        log.info("speech recognition ready in %.1f s", time.perf_counter() - started)
+
     def _run(self, audio: bytes, prompt: str | None) -> str:
         model = self._load()
-        segments, _ = model.transcribe(
+        started = time.perf_counter()
+        segments, info = model.transcribe(
             io.BytesIO(audio),
             beam_size=1,
             vad_filter=True,
             initial_prompt=prompt or None,
             condition_on_previous_text=False,
         )
-        return " ".join(s.text.strip() for s in segments).strip()
+        text = " ".join(s.text.strip() for s in segments).strip()
+        # Timing in backend.log, so slow machines can be diagnosed from the log alone.
+        log.info(
+            "transcribed %.1f s of audio in %.1f s (%d KB)",
+            info.duration,
+            time.perf_counter() - started,
+            len(audio) // 1024,
+        )
+        return text
 
     async def transcribe(self, audio: bytes, prompt: str | None = None) -> str:
         return await asyncio.to_thread(self._run, audio, prompt)

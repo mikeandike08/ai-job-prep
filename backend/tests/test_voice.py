@@ -32,7 +32,7 @@ class FakeKokoro:
             ]})  # fmt: skip
         if request.url.path == "/v1/audio/speech":
             return httpx.Response(
-                200, content=b"ID3fake-mp3", headers={"content-type": "audio/mpeg"}
+                200, content=b"RIFFfake-wav", headers={"content-type": "audio/wav"}
             )
         return httpx.Response(404)
 
@@ -105,8 +105,8 @@ def test_status_voices_and_speak(client, kokoro, stt):
     ]  # English, graded first
 
     r = client.post("/api/voice/speak", json={"text": "Hello there."})
-    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg"
-    assert r.content == b"ID3fake-mp3"
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    assert r.content == b"RIFFfake-wav"
     sent = [q for q in kokoro.requests if q["path"] == "/v1/audio/speech"][-1]
     assert sent["voice"] == "af_heart" and sent["speed"] == 1.0 and sent["input"] == "Hello there."
 

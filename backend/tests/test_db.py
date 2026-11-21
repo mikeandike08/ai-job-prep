@@ -86,3 +86,45 @@ def test_refuses_database_from_a_newer_version(settings, capfd):
     with pytest.raises(DatabaseTooNewError), LocalTestClient(create_app(settings)):
         pass
     assert "JOBPREP_FATAL: Your data was saved by a newer version" in capfd.readouterr().err
+
+
+def test_repairs_usage_table_missing_user_id(settings):
+    """A database marked up to date by an early draft of migration 0009 had no
+    llm_usage.user_id, and the Costs page failed. Migration 0011 adds it back."""
+    from alembic import command
+    from sqlalchemy import create_engine, text
+
+    from jobprep.db.migrate import _config
+
+    settings.ensure_dirs()
+    cfg = _config(settings.database_url)
+    command.upgrade(cfg, "a8d4e1f6c3b2")
+    engine = create_engine(settings.database_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO users (id, name, created_at) VALUES ('u1', 'Me', '2026-01-01')")
+        )
+        conn.execute(text("DROP INDEX ix_llm_usage_user_id"))
+        conn.execute(text("PRAGMA foreign_keys=OFF"))
+        conn.execute(
+            text(
+                "CREATE TABLE u2 AS SELECT id, task, provider, model, input_tokens, "
+                "output_tokens, cache_read_tokens, cache_write_tokens, web_searches, "
+                "cost_usd, created_at, interview_id FROM llm_usage"
+            )
+        )
+        conn.execute(text("DROP TABLE llm_usage"))
+        conn.execute(text("ALTER TABLE u2 RENAME TO llm_usage"))
+        conn.execute(
+            text(
+                "INSERT INTO llm_usage (id, task, provider, model, input_tokens, "
+                "output_tokens, cache_read_tokens, cache_write_tokens, web_searches, "
+                "cost_usd, created_at) VALUES ('r1', 'turn', 'anthropic', 'm', 1, 1, 0, "
+                "0, 0, 0.01, '2026-01-01')"
+            )
+        )
+    upgrade_to_head(settings.database_url)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT user_id FROM llm_usage")).scalar() == "u1"
+    upgrade_to_head(settings.database_url)  # and a healthy database is left alone
+    engine.dispose()

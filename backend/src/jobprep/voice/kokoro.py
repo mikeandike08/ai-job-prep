@@ -238,7 +238,10 @@ class KokoroService:
                     "input": text,
                     "voice": voice,
                     "speed": speed,
-                    "response_format": "mp3",
+                    # WAV, not MP3: MP3 encoding was over half of Kokoro's time per
+                    # sentence (measured 1.1 s vs 0.46 s for a long one), and the audio
+                    # only travels over localhost.
+                    "response_format": "wav",
                 },
             )
         except httpx.HTTPError as e:

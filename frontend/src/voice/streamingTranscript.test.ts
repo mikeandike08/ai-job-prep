@@ -44,4 +44,20 @@ describe('StreamingTranscript', () => {
     t.add(blob('x'), 0, true)
     await expect(t.finished()).rejects.toThrow('voice service down')
   })
+
+  it('skips a piece that hangs, so the answer still finishes', async () => {
+    const t = new StreamingTranscript(
+      async (audio) => {
+        const word = await audio.text()
+        return word === 'stuck' ? new Promise<string>(() => {}) : word
+      },
+      () => {},
+      20,
+    )
+    t.add(blob('I led'), 0, false)
+    t.add(blob('stuck'), 1, false)
+    t.add(blob('the migration.'), 2, true)
+    expect(await t.finished()).toBe('I led the migration.')
+    expect(t.failed).toBe(true)
+  })
 })

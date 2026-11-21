@@ -46,6 +46,16 @@ from jobprep.voice.stt import WhisperTranscriber
 log = logging.getLogger("jobprep")
 
 
+def _log_to_stderr() -> None:
+    """Uvicorn only sets up its own loggers: without this, the app's INFO lines (data dir,
+    speech timings) never reach backend.log."""
+    if not log.handlers:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+
+
 async def validate_anthropic_key(key: str) -> HealthStatus:
     from jobprep.llm.anthropic_provider import AnthropicProvider
 
@@ -65,12 +75,27 @@ def check_hosted_settings(settings: Settings) -> None:
         raise RuntimeError("Hosted mode is misconfigured: " + "; ".join(problems))
 
 
+async def _warm_up_stt(stt) -> None:
+    try:
+        await asyncio.to_thread(stt.warm_up)
+    except Exception:  # the first answer will load it instead
+        log.exception("couldn't preload speech recognition")
+
+
+async def _start_voice(kokoro) -> None:
+    try:
+        await kokoro.ensure_running()
+    except Exception:  # the interview room starts it (and shows any error) instead
+        log.exception("couldn't start the voice service")
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     secrets: SecretStore | None = None,
     key_validator: KeyValidator | None = None,
 ) -> FastAPI:
+    _log_to_stderr()
     settings = settings or get_settings()
     if settings.hosted:
         check_hosted_settings(settings)
@@ -95,6 +120,16 @@ def create_app(
             ensure_default_user(db)  # hosted: users sign up instead
         app.state.db = db
         log.info("data dir: %s", settings.data_dir)
+        stt = app.state.stt
+        if not settings.hosted and hasattr(stt, "warm_up") and stt.is_downloaded():
+            # In the background: the app is usable straight away.
+            app.state.stt_warmup = asyncio.create_task(_warm_up_stt(stt))
+        kokoro = app.state.kokoro
+        voice_start = None
+        if not settings.hosted and not kokoro.external and kokoro.installed:
+            # Kokoro takes ~8 s to start: begin now rather than when an interview opens,
+            # so the first question is spoken without that wait.
+            voice_start = asyncio.create_task(_start_voice(kokoro))
         watcher = None
         if settings.parent_pid:
 
@@ -107,6 +142,8 @@ def create_app(
         yield
         if watcher:
             watcher.cancel()
+        if voice_start:
+            voice_start.cancel()
         await app.state.kokoro.stop()
         db.dispose()
 

@@ -300,11 +300,12 @@ export function InterviewRoom() {
       try {
         const text = await t.finished()
         // Browser voice: the recording never leaves the device, so there's nothing to keep.
-        const audio_ref = recordsAudio
-          ? (await api.saveRecording(id, await getFull().promise)).audio_ref
-          : null
+        const full = recordsAudio ? await getFull().promise : null
+        const audio_ref =
+          full && full.size > 0 ? (await api.saveRecording(id, full)).audio_ref : null
         if (!text.trim()) setError("I didn't catch that. Try again, or type your answer.")
-        else if (voiceSettings?.review_transcript) {
+        else if (voiceSettings?.review_transcript || t.failed) {
+          // A piece that couldn't be transcribed leaves a gap: let them check it first.
           setDraft(text.trim())
           setReview({ audioRef: audio_ref })
         } else sendAnswer(text.trim(), audio_ref)
@@ -664,7 +665,9 @@ export function InterviewRoom() {
           Waiting for microphone permission… Allow it in your browser to answer by voice.
         </p>
       ) : transcribing ? (
-        <p className="muted small">Transcribing your answer…</p>
+        <p className="muted small" aria-live="polite">
+          {liveText ? `${liveText} …` : 'Transcribing your answer…'}
+        </p>
       ) : mic.state === 'idle' ? (
         <span className="muted small">
           {phase === 'interviewer' || speech.speaking
@@ -887,7 +890,8 @@ export function InterviewRoom() {
                 label="Start answering"
                 variant="primary"
                 onClick={() => void mic.start()}
-                disabled={!canAnswer || mic.state === 'denied'}
+                // After a blocked prompt, pressing it asks for the microphone again.
+                disabled={!canAnswer}
               />
             ) : (
               <CallButton icon={<StopIcon />} label="I'm done" variant="primary" onClick={mic.stop} />

@@ -138,7 +138,7 @@ async def speak(body: SpeakIn, request: Request, db: DbSession, user: CurrentUse
         audio = await _kokoro(request).speak(body.text, voice, speed)
     except VoiceServiceError as e:
         raise _voice_error(e) from e
-    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/settings/voice")

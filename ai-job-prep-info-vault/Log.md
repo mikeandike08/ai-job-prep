@@ -4,6 +4,10 @@ Back to [[00 - Project Home]]
 
 Newest first. One entry per meaningful event.
 
+## 2026-11-21
+- Owner: transcription still slow, and on their PC "Transcribing…" hung for over 2 minutes. Fixes are in [[Voice Pipeline]] § Speed and hang fixes: piece timeouts, shorter pieces, WAV speech (about 2× faster), Whisper and Kokoro warmed at launch, and timings in backend.log.
+- Found on the Mac: its database lacked `llm_usage.user_id` (the Costs page failed). My dev server had run an early draft of migration 0009 on the real data folder. Migration 0011 repairs it where it's missing.
+
 ## 2026-11-20 (v0.4.0)
 - Release v0.4.0: the call-style room, transcription while speaking, the more natural interviewer, and varied repeat questions.
 

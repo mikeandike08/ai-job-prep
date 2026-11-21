@@ -410,7 +410,7 @@ export function interviewSocketUrl(id: string): string {
   return `${proto}://${window.location.host}/api/interviews/${id}/ws`
 }
 
-/** Fetch synthesized speech for one sentence as an mp3 blob. */
+/** Fetch synthesized speech for one sentence as an audio blob (WAV). */
 export async function speak(text: string, signal?: AbortSignal): Promise<Blob> {
   const res = await fetch('/api/voice/speak', {
     method: 'POST',
