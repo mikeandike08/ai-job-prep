@@ -24,7 +24,8 @@ class TaskModel(BaseModel):
 # Live interviewer turns favour latency (low effort); grading and research favour depth.
 DEFAULT_TASK_MODELS: dict[Task, TaskModel] = {
     "resume_parse": TaskModel(effort="medium"),
-    "persona_build": TaskModel(effort="high"),
+    # medium: research thinking is billed as Opus output ($20/M); high mostly re-reads results.
+    "persona_build": TaskModel(effort="medium"),
     "interview_plan": TaskModel(effort="medium"),
     "interviewer_turn": TaskModel(effort="low"),
     "grade_report": TaskModel(effort="high"),

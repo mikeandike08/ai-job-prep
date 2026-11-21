@@ -69,8 +69,8 @@ def test_persona_build_with_research_then_cached(client, fake, settings):
         "https://acme.example/values",
     ]
     req = fake.requests[0]
-    assert req.web_search_max_uses == 5
-    assert "base_instructions" in req.system[0].text
+    assert req.web_search_max_uses == 2
+    assert "<interviewer>" in req.system[0].text and "450 words" in req.system[0].text
     assert list(settings.personas_dir.glob("acme-backend-engineer-*.md"))
 
     again = client.post(f"/api/jobs/{job['id']}/persona").json()
