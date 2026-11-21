@@ -10,6 +10,7 @@ client -> server
 server -> client
   {"type": "history", "interview": {...}, "turns": [...]}   on connect
   {"type": "status", "message": "..."}                      e.g. "Planning the interview…"
+  {"type": "interviewer", "name": "Sam"}                    once planned (for the call tile)
   {"type": "delta", "text": "..."}                          interviewer text as it streams
   {"type": "sentence", "text": "..."}                       completed sentence (for TTS later)
   {"type": "turn", "turn": {...}, "clock": {...}}           interviewer turn saved
@@ -118,6 +119,8 @@ class InterviewOut(BaseModel):
     record_audio: bool
     include_coding: bool = False
     problem: dict[str, Any] | None = None
+    # The interviewer's first name (they say it in their greeting), for the call tile.
+    interviewer_name: str | None = None
     cost_usd: float
     report_score: float | None = None
     report_partial: bool | None = None
@@ -151,6 +154,7 @@ def _out(db: Session, iv: Interview) -> InterviewOut:
         record_audio=iv.record_audio,
         include_coding=has_coding(iv),
         problem=iv.problem,
+        interviewer_name=((iv.plan or {}).get("interviewer_first_name") or None),
         cost_usd=iv.cost_usd,
         started_at=iv.started_at,
         ended_at=iv.ended_at,
@@ -319,6 +323,9 @@ class _Session:
         self.iv.status = "live"
         self.iv.started_at = datetime.now(UTC)
         self.db.commit()
+        name = (self.iv.plan or {}).get("interviewer_first_name")
+        if name:  # the call tile shows the interviewer's name from the first word
+            await self.send("interviewer", name=name)
         if self.iv.problem:
             await self.send("problem", problem=self.iv.problem)
         await self.interviewer_turn()

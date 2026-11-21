@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -169,7 +169,8 @@ describe('transcribe while speaking', () => {
     const audio = new Blob(['x'], { type: 'audio/webm' })
     recorder.state = 'recording'
     await act(async () => recorder.events?.onSegment(audio, 0, false))
-    expect(await screen.findByText('I used Kafka')).toBeInTheDocument() // while still talking
+    // While still talking: in the voice bar (and the stage captions)
+    expect(await within(screen.getByTestId('voice-bar')).findByText('I used Kafka')).toBeInTheDocument()
     expect(ws.sent.some((m) => m.type === 'answer')).toBe(false)
 
     recorder.state = 'idle'

@@ -14,7 +14,7 @@ B and C don't touch the same files as A or D, so they can run in parallel.
 
 ---
 
-## A. Faster voice turn-around (item 5)
+## A. Faster voice turn-around (item 5) — A2 and A3 built 2026-11-20
 **Today:** you talk for 2 minutes → about 1 minute of transcription → the AI answers → about 30 s more before speech starts.
 
 ### A1. Measure first (half a day)
@@ -44,7 +44,7 @@ B and C don't touch the same files as A or D, so they can run in parallel.
 
 ---
 
-## B. Don't repeat the same questions (item 7)
+## B. Don't repeat the same questions (item 7) — built 2026-11-20
 - **What the planner gets:** questions from up to the last 3 interviews for **the same job**, plus the last 3 at **the same company**. That's the interviewer's questions from the transcripts (lines ending in "?", capped at about 40) plus the planned focus areas.
 - **New planner rules:**
   - "Avoid repeating these. You may revisit at most about 1 in 4, reworded."
@@ -55,7 +55,7 @@ B and C don't touch the same files as A or D, so they can run in parallel.
 
 ---
 
-## C. A more human interviewer (item 4)
+## C. A more human interviewer (item 4) — built 2026-11-20
 **Prompt changes** (`base_interviewer.md` and the plan):
 - **React first, specifically.** Before the next question, give one short reaction tied to something they actually said ("Cutting p95 by 40% with just a cache is a lot. What was the hit rate?"). Generic praise ("Great answer") is fine now and then, but never the default.
 - **Push back** at least once per main question when there's a gap:
@@ -70,7 +70,7 @@ B and C don't touch the same files as A or D, so they can run in parallel.
 
 ---
 
-## D. Call-style layout (item 6)
+## D. Call-style layout (item 6) — built 2026-11-20
 Based on the reference screenshot (a Zoom-style meeting).
 - **Main stage:** the interviewer tile, large, with an avatar, a name label ("Sam · Interviewer") and a **speaking ring** that moves with the voice's actual loudness.
 - **Your tile** at the bottom (or picture-in-picture): your initials or photo, a "You" label, and a **mic level ring** while you talk.
@@ -96,3 +96,16 @@ Based on the reference screenshot (a Zoom-style meeting).
 3. **Your tile:** just your initials and a mic ring, or an optional **webcam self-view** (local only, never recorded or uploaded)?
 4. **Pushback:** is "firm at medium, sceptical at hard" the right level?
 5. **Question repeats:** is "at most about 1 in 4 revisited, weakest first" the right balance?
+
+
+## As built: call layout (2026-11-20)
+- **Components** in `frontend/src/components/call/`:
+  - `ParticipantTile`: an initials badge with a stable colour per name, or webcam video (mirrored); a name chip; a speaking ring with a dot, also announced in the accessible name.
+  - `CallButton` and line icons;
+  - `MeetingChat`: the transcript plus the typing box;
+  - `useCamera`: optional self-view, off by default, remembers your choice, local only, and keeps one stream so a future "record yourself" feature can reuse it.
+- **Standard interviews:** the interviewer is a large tile, you're picture-in-picture, live captions sit on the stage (the interviewer's words, or yours while you talk), and the chat panel is on the right. On phones it stacks.
+- **Coding / design:** the editor or whiteboard is the stage, with a strip of small tiles above it.
+- **Control bar:** Start answering / I'm done, Voice, Captions, Camera, Chat, and a red End interview.
+- **Interviewer name:** it comes from the plan. The server sends `{"type": "interviewer", "name": ...}` once planned, and `InterviewOut.interviewer_name` carries it on reload (the rest of the plan stays private).
+- **Checked in the browser:** voice mode (speaking ring, captions), text mode, coding, phone width with no sideways scroll, and the blocked-camera message. Real mic and camera weren't available in the pane.
